@@ -1,0 +1,5 @@
+---
+host_bridge_net_mask: "24"
+host_bridge_net_gateway: 192.168.100.1
+host_bridge_net_dns:
+  - 192.168.100.1

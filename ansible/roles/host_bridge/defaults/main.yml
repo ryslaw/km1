@@ -1,2 +1,5 @@
+---
 host_bridge_name: br0
 host_bridge_docker_forward_accept: false
+host_bridge_config_file: /etc/netplan/50-cloud-init.yaml
+host_bridge_rollback_timeout: 120
