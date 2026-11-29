@@ -19,7 +19,6 @@
       - host_bridge_net_address == ansible_host
       - host_bridge_net_mask | int > 0
       - host_bridge_net_mask | int <= 32
-      # - host_bridge_net_config_result.files | map(attribute='path') | list | length == 1
       - (host_bridge_net_config_result.files | map(attribute='path') | list) == [host_bridge_config_file]
     fail_msg: >-
       The host_bridge settings for {{ inventory_hostname }} do not match the host.
