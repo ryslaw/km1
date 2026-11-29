@@ -127,36 +127,36 @@ Run these from the control node (ubuntu1) after a playbook run. Replace the host
 
 ```sh
 # Accounts, groups, and locked passwords
-ssh -i ~/.ssh/km1-akrawczyk akrawczyk@192.168.100.31 id
+ssh -i ~/.ssh/km1-akrawczyk akrawczyk@192.168.100.201 id
 sudo passwd -S svc-ansible            # on the host: expect L (locked password)
 
 # Key-only login works
-ssh -i ~/.ssh/km1-svc-ansible svc-ansible@192.168.100.31 whoami
+ssh -i ~/.ssh/km1-svc-ansible svc-ansible@192.168.100.201 whoami
 
 # The auditor can read logs
-ssh -i ~/.ssh/km1-akrawczyk akrawczyk@192.168.100.31 'tail -n 1 /var/log/auth.log'
+ssh -i ~/.ssh/km1-akrawczyk akrawczyk@192.168.100.201 'tail -n 1 /var/log/auth.log'
 
 # Sudo rules as sudo itself sees them (run by ryslaw): one rule for the operator, none for the auditor,
 # and ALL for svc-ansible. sudo -l run by a persona proves nothing: the locked password stops it
 # before any rule is checked.
-ssh -t ryslaw@192.168.100.31 'sudo -l -U kkrawczyk; sudo -l -U akrawczyk; sudo -l -U svc-ansible'
+ssh -t ryslaw@192.168.100.201 'sudo -l -U kkrawczyk; sudo -l -U akrawczyk; sudo -l -U svc-ansible'
 
 # The operator's rule works...
-ssh -i ~/.ssh/km1-kkrawczyk kkrawczyk@192.168.100.31 'sudo -n /usr/bin/systemctl restart systemd-timesyncd && echo OK'
+ssh -i ~/.ssh/km1-kkrawczyk kkrawczyk@192.168.100.201 'sudo -n /usr/bin/systemctl restart systemd-timesyncd && echo OK'
 
 # ...and nothing else does: expect "a password is required" and exit code 1 each time
-ssh -i ~/.ssh/km1-kkrawczyk kkrawczyk@192.168.100.31 \
+ssh -i ~/.ssh/km1-kkrawczyk kkrawczyk@192.168.100.201 \
   'sudo -n /usr/bin/systemctl status systemd-timesyncd; echo $?; sudo -n /usr/bin/id; echo $?; sudo -n -i; echo $?'
 
 # Only the allowed command opened a root session (checked by the auditor)
-ssh -i ~/.ssh/km1-akrawczyk akrawczyk@192.168.100.31 'grep "sudo:.*kkrawczyk" /var/log/auth.log | tail -n 5'
+ssh -i ~/.ssh/km1-akrawczyk akrawczyk@192.168.100.201 'grep "sudo:.*kkrawczyk" /var/log/auth.log | tail -n 5'
 
 # svc-ansible has passwordless sudo
-ssh -i ~/.ssh/km1-svc-ansible svc-ansible@192.168.100.31 'sudo -n true && echo OK'
+ssh -i ~/.ssh/km1-svc-ansible svc-ansible@192.168.100.201 'sudo -n true && echo OK'
 
 # After revoking an account and its rule (state: absent, then a playbook run): no passwd or group entry,
 # "No such file or directory" for the home directory, and no rule file left in /etc/sudoers.d/
-ssh -t ryslaw@192.168.100.31 'getent passwd olduser; getent group olduser; ls -d /home/olduser; ls /etc/sudoers.d/'
+ssh -t ryslaw@192.168.100.201 'getent passwd olduser; getent group olduser; ls -d /home/olduser; ls /etc/sudoers.d/'
 ```
 
 A refused `sudo -n` attempt is not logged (F5), so the negative tests rely on `sudo -l -U` and on the exit
