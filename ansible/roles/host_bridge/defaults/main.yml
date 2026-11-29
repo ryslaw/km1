@@ -1,0 +1,2 @@
+host_bridge_name: br0
+host_bridge_docker_forward_accept: false
