@@ -24,7 +24,7 @@ ansible-galaxy collection install -r ansible/requirements.yml
 
 | Group | Hosts | Connection |
 |---|---|---|
-| `hypervisors` | `ubuntu1` (192.168.100.31), `ubuntu2` (192.168.100.32) | SSH |
+| `hypervisors` | `ubuntu1` (192.168.100.201), `ubuntu2` (192.168.100.202) | SSH |
 | `local` | `localhost` | local |
 
 `ansible/inventory.yml` only says which host belongs to which group. How to reach each host lives in
@@ -39,6 +39,29 @@ result with:
 ansible-inventory --graph
 ansible-inventory --host ubuntu1
 ```
+
+## Network addresses
+
+All hosts are on the home LAN 192.168.100.0/24. The router is the gateway and the DNS server (192.168.100.1). Its
+DHCP pool is 192.168.100.2–199 and it cannot reserve addresses outside the pool, so everything that needs a fixed
+address gets a static one from the rest of the subnet:
+
+| Range | Use |
+|---|---|
+| 192.168.100.2–199 | Router DHCP pool: home devices and short-lived test guests |
+| 192.168.100.201–209 | Physical hosts: `ubuntu1` .201, `ubuntu2` .202, .203 kept for a third host |
+| 192.168.100.210–239 | Planned for the lab VMs and the k3s cluster; split when those are built |
+
+The address of each physical host is set statically in `/etc/netplan/50-cloud-init.yaml` on the host (cloud-init
+is disabled, so nothing rewrites the file), and is the `ansible_host` in `ansible/host_vars/`. The two must match.
+The address is not in the router, so a host that falls back to DHCP gets a random pool address instead of its own.
+
+To change the address of a host, work at its console: keep a copy of the netplan file outside `/etc/netplan/`
+(every `.yaml` file in that directory is read as configuration), edit the file, check the merged result with
+`sudo netplan get`, and apply it with `sudo netplan try`, which rolls back by itself unless confirmed. Then update
+`ansible_host`, the `Host` line in `~/.ssh/config` on the control node and on the workstation, and `known_hosts`:
+verify the host key fingerprint again (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host) and remove
+the old entry with `ssh-keygen -R <old address>`.
 
 ## Reaching the physical hosts
 
