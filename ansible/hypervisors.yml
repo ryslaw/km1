@@ -7,3 +7,4 @@
     - users
     - ssh_hardening
     - hypervisor
+    - host_bridge

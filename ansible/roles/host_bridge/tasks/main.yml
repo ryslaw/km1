@@ -1,0 +1,33 @@
+---
+- name: Gather network facts
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - network
+
+- name: Find the netplan config files
+  ansible.builtin.find:
+    paths: /etc/netplan
+    patterns: "*.yaml"
+  register: host_bridge_net_config_result
+
+- name: Validate the network config
+  ansible.builtin.assert:
+    that:
+      - host_bridge_net_interface in ansible_facts.interfaces
+      - ansible_facts[host_bridge_net_interface].macaddress is defined
+      - host_bridge_net_address == ansible_host
+      - host_bridge_net_mask | int > 0
+      - host_bridge_net_mask | int <= 32
+      # - host_bridge_net_config_result.files | map(attribute='path') | list | length == 1
+      - (host_bridge_net_config_result.files | map(attribute='path') | list) == [host_bridge_config_file]
+    fail_msg: >-
+      The host_bridge settings for {{ inventory_hostname }} do not match the host.
+      Expected: interface '{{ host_bridge_net_interface }}' present with a MAC address
+      (found: {{ ansible_facts.interfaces | sort | join(', ') }}),
+      host_bridge_net_address {{ host_bridge_net_address }} equal to ansible_host {{ ansible_host }},
+      host_bridge_net_mask '{{ host_bridge_net_mask }}' between 1 and 32,
+      and {{ host_bridge_config_file }} as the only file in /etc/netplan
+      (found: {{ host_bridge_net_config_result.files | map(attribute='path') | sort | join(', ') }}).
+      Fix host_vars/{{ inventory_hostname }}.yml or group_vars/hypervisors/host_bridge.yml,
+      or move the extra netplan files out of /etc/netplan. Nothing was changed on the host.
