@@ -1,0 +1,25 @@
+{{ ansible_managed | comment }}
+network:
+  version: 2
+  ethernets:
+    {{ host_bridge_net_interface }}:
+      dhcp4: false
+  bridges:
+    {{ host_bridge_name }}:
+      interfaces:
+        - {{ host_bridge_net_interface }}
+      parameters:
+        forward-delay: 0
+        stp: false
+      dhcp4: false
+      addresses:
+        - {{ host_bridge_net_address }}/{{ host_bridge_net_mask }}
+      routes:
+        - to: default
+          via: {{ host_bridge_net_gateway }}
+      macaddress: "{{ ansible_facts[host_bridge_net_interface].macaddress }}"
+      nameservers:
+        addresses:
+          {% for item in host_bridge_net_dns -%}
+          - {{ item }}
+          {%- endfor %}
