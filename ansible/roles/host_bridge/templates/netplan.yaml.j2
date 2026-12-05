@@ -1,3 +1,4 @@
+#jinja2: lstrip_blocks: True
 {{ ansible_managed | comment }}
 network:
   version: 2
@@ -20,6 +21,6 @@ network:
       macaddress: "{{ ansible_facts[host_bridge_net_interface].macaddress }}"
       nameservers:
         addresses:
-          {% for item in host_bridge_net_dns -%}
+        {% for item in host_bridge_net_dns %}
           - {{ item }}
-          {%- endfor %}
+        {% endfor %}
