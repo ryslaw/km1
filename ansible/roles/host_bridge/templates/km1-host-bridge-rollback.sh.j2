@@ -1,0 +1,38 @@
+#!/bin/sh
+{{ ansible_managed | comment }}
+#
+# Restores the network configuration saved by the host_bridge role before it
+# changed {{ host_bridge_config_file }}.
+#
+# Steps: stop if the backup is missing (nothing is changed), delete the
+# {{ host_bridge_name }} bridge if it exists (netplan apply does not remove
+# bridges that are gone from the configuration), restore the backup as
+# root:root 0600, run netplan apply.
+#
+# Runs automatically:
+#   - from the systemd timer {{ host_bridge_rollback_unit }}.timer, armed by the
+#     role before each network change and stopped once the change is verified;
+#   - from the role's rescue tasks when the verification fails.
+# Safe to run more than once.
+#
+# Manual recovery from the console (the timer does not survive a reboot):
+#   sudo {{ host_bridge_rollback_script }}
+#
+# Logs of an automatic run:
+#   journalctl -u {{ host_bridge_rollback_unit }}.service
+#
+set -eu
+echo "Confirm that the backup file exists"
+if [ ! -f {{ (host_bridge_backup_dir, host_bridge_config_file | basename) | path_join }} ]; then
+    echo "Network config backup does not exist!" >&2
+    exit 1
+fi
+echo "Check if {{ host_bridge_name }} bridge exists"
+if ip link show dev {{ host_bridge_name }} >/dev/null 2>&1; then
+    echo "Removing {{ host_bridge_name }} bridge"
+    ip link delete dev {{ host_bridge_name }}
+fi
+echo "Restoring the backup config file"
+install -o root -g root -m 0600 {{ (host_bridge_backup_dir, host_bridge_config_file | basename) | path_join }} {{ host_bridge_config_file }}
+echo "Applying the network settings"
+netplan apply
