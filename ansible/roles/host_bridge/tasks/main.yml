@@ -90,6 +90,16 @@
       register: host_bridge_timer
       changed_when: true
 
+    - name: Announce the network change and the rollback timer
+      ansible.builtin.debug:
+        msg:
+          - "The network change on {{ inventory_hostname }} starts now. The SSH connection may drop."
+          - >-
+            Unless this run disarms it, {{ host_bridge_rollback_unit }}.timer restores the previous
+            netplan config {{ host_bridge_rollback_timeout }} seconds after it was armed.
+          - "Rollback log: journalctl -u {{ host_bridge_rollback_unit }}.service"
+          - "If the host still does not answer, recover from the console: sudo {{ host_bridge_rollback_script }}"
+
     - name: Write the new netplan config
       ansible.builtin.template:
         src: netplan.yaml.j2
@@ -191,10 +201,8 @@
       ansible.builtin.fail:
         msg: >-
           The network change on {{ inventory_hostname }} failed at
-          '{{ ansible_failed_task.name }}': {{ ansible_failed_result.msg | default('no message') }}.
+          '{{ ansible_failed_task.name }}':
+          {{ ansible_failed_result.msg | default('no message') | trim | regex_replace('[.]$', '') }}.
           {{ 'The previous netplan config was restored and applied.'
              if (host_bridge_apply is defined and host_bridge_apply is changed)
              else 'The netplan config on the host was not changed.' }}
-          If the host does not answer, the {{ host_bridge_rollback_unit }}.timer restores it within
-          {{ host_bridge_rollback_timeout }} seconds (log: journalctl -u {{ host_bridge_rollback_unit }}.service).
-          Without the timer, recover from the console: sudo {{ host_bridge_rollback_script }}
