@@ -1,0 +1,7 @@
+---
+host_bridge_name: br0
+host_bridge_config_file: /etc/netplan/50-cloud-init.yaml
+host_bridge_rollback_timeout: 180
+host_bridge_backup_dir: /var/lib/km1-host-bridge
+host_bridge_rollback_unit: km1-host-bridge-rollback
+host_bridge_rollback_script: /usr/local/sbin/km1-host-bridge-rollback

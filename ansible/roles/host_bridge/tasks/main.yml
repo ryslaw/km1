@@ -1,0 +1,208 @@
+---
+- name: Gather network facts
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - network
+
+- name: Find the netplan config files
+  ansible.builtin.find:
+    paths: /etc/netplan
+    patterns: "*.yaml"
+  register: host_bridge_net_config_result
+
+- name: Validate the network config
+  ansible.builtin.assert:
+    that:
+      - host_bridge_net_interface in ansible_facts.interfaces
+      - ansible_facts[host_bridge_net_interface].macaddress is defined
+      - host_bridge_net_address == ansible_host
+      - host_bridge_net_mask | int > 0
+      - host_bridge_net_mask | int <= 32
+      - (host_bridge_net_config_result.files | map(attribute='path') | list) == [host_bridge_config_file]
+      - host_bridge_rollback_timeout | int >= 120
+    fail_msg: >-
+      The host_bridge settings for {{ inventory_hostname }} do not match the host.
+      Expected: interface '{{ host_bridge_net_interface }}' present with a MAC address
+      (found: {{ ansible_facts.interfaces | sort | join(', ') }}),
+      host_bridge_net_address {{ host_bridge_net_address }} equal to ansible_host {{ ansible_host }},
+      host_bridge_net_mask '{{ host_bridge_net_mask }}' between 1 and 32,
+      host_bridge_rollback_timeout {{ host_bridge_rollback_timeout }} at least 120 seconds
+      (the connection wait and the network test must finish before the timer rolls the change back),
+      and {{ host_bridge_config_file }} as the only file in /etc/netplan
+      (found: {{ host_bridge_net_config_result.files | map(attribute='path') | sort | join(', ') }}).
+      Fix host_vars/{{ inventory_hostname }}.yml or group_vars/hypervisors/host_bridge.yml,
+      or move the extra netplan files out of /etc/netplan. Nothing was changed on the host.
+
+- name: Create the backup directory
+  ansible.builtin.file:
+    path: "{{ host_bridge_backup_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+
+- name: Copy the network recovery script
+  ansible.builtin.template:
+    src: km1-host-bridge-rollback.sh.j2
+    dest: "{{ host_bridge_rollback_script }}"
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+
+- name: Preview the netplan config change
+  ansible.builtin.template:
+    src: netplan.yaml.j2
+    dest: "{{ host_bridge_config_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  check_mode: true
+  become: true
+  register: host_bridge_check
+
+- name: Move the host address to the bridge
+  when:
+    - host_bridge_check is changed
+    - not ansible_check_mode
+  become: true
+  block:
+    - name: Back up the current netplan config
+      ansible.builtin.copy:
+        src: "{{ host_bridge_config_file }}"
+        dest: "{{ (host_bridge_backup_dir, host_bridge_config_file | basename) | path_join }}"
+        owner: root
+        group: root
+        mode: "0600"
+        remote_src: true
+
+    - name: Arm the rollback timer
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - "--unit={{ host_bridge_rollback_unit }}"
+          - "--on-active={{ host_bridge_rollback_timeout }}"
+          - --collect
+          - --timer-property=AccuracySec=1s
+          - "{{ host_bridge_rollback_script }}"
+      register: host_bridge_timer
+      changed_when: true
+
+    - name: Announce the network change and the rollback timer
+      ansible.builtin.debug:
+        msg:
+          - "The network change on {{ inventory_hostname }} starts now. The SSH connection may drop."
+          - >-
+            Unless this run disarms it, {{ host_bridge_rollback_unit }}.timer restores the previous
+            netplan config {{ host_bridge_rollback_timeout }} seconds after it was armed.
+          - "Rollback log: journalctl -u {{ host_bridge_rollback_unit }}.service"
+          - "If the host still does not answer, recover from the console: sudo {{ host_bridge_rollback_script }}"
+
+    - name: Write the new netplan config
+      ansible.builtin.template:
+        src: netplan.yaml.j2
+        dest: "{{ host_bridge_config_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+      register: host_bridge_apply
+
+    - name: Apply the netplan config
+      ansible.builtin.command: netplan apply
+      async: "{{ (host_bridge_rollback_timeout | int) // 2 }}"
+      poll: 0
+      changed_when: true
+
+    - name: Wait for the host to answer again
+      ansible.builtin.wait_for_connection:
+        delay: 10
+        timeout: "{{ (host_bridge_rollback_timeout | int) // 2 }}"
+
+    - name: Gather the network facts after the change
+      ansible.builtin.setup:
+        gather_subset:
+          - "!all"
+          - network
+
+    - name: Verify the address and MAC address on the bridge
+      ansible.builtin.assert:
+        that:
+          - host_bridge_name in ansible_facts.interfaces
+          - ansible_facts[host_bridge_name].ipv4 is defined
+          - ansible_facts[host_bridge_name].ipv4.address == host_bridge_net_address
+          - ansible_facts[host_bridge_name].macaddress == ansible_facts[host_bridge_net_interface].macaddress
+          - ansible_facts[host_bridge_net_interface].ipv4 is not defined
+        fail_msg: >-
+          After netplan apply, {{ host_bridge_name }} on {{ inventory_hostname }} should have
+          {{ host_bridge_net_address }} and the MAC address of {{ host_bridge_net_interface }},
+          and {{ host_bridge_net_interface }} should have no IPv4 address.
+
+    - name: Ping the gateway through the bridge
+      ansible.builtin.command:
+        argv:
+          - ping
+          - -c
+          - "3"
+          - -W
+          - "2"
+          - -I
+          - "{{ host_bridge_name }}"
+          - "{{ host_bridge_net_gateway }}"
+      register: host_bridge_ping
+      until: host_bridge_ping.rc == 0
+      retries: 5
+      delay: 2
+      changed_when: false
+
+    - name: Disarm the rollback timer
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - stop
+          - "{{ host_bridge_rollback_unit }}.timer"
+      changed_when: true
+
+  rescue:
+    - name: Roll back the network change now
+      ansible.builtin.command:
+        argv:
+          - "{{ host_bridge_rollback_script }}"
+      async: "{{ (host_bridge_rollback_timeout | int) // 2 }}"
+      poll: 0
+      changed_when: true
+      when:
+        - host_bridge_apply is defined
+        - host_bridge_apply is changed
+
+    - name: Wait for the host to answer after the rollback
+      ansible.builtin.wait_for_connection:
+        delay: 10
+        timeout: "{{ (host_bridge_rollback_timeout | int) // 2 }}"
+      when:
+        - host_bridge_apply is defined
+        - host_bridge_apply is changed
+
+    - name: Stop the rollback timer
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - stop
+          - "{{ host_bridge_rollback_unit }}.timer"
+      register: host_bridge_timer_stop
+      changed_when: host_bridge_timer_stop.rc == 0
+      failed_when: host_bridge_timer_stop.rc not in [0, 5]
+      when:
+        - host_bridge_timer is defined
+        - host_bridge_timer is changed
+
+    - name: Report the failed network change
+      ansible.builtin.fail:
+        msg: >-
+          The network change on {{ inventory_hostname }} failed at
+          '{{ ansible_failed_task.name }}':
+          {{ ansible_failed_result.msg | default('no message') | trim | regex_replace('[.]$', '') }}.
+          {{ 'The previous netplan config was restored and applied.'
+             if (host_bridge_apply is defined and host_bridge_apply is changed)
+             else 'The netplan config on the host was not changed.' }}

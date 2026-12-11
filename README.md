@@ -97,10 +97,11 @@ Each area is documented next to its code. Run all commands from the repo root un
 | Kubernetes | [k8s/README.md](k8s/README.md) | A local k3d cluster, deploying a new version, pulling from GHCR, probes and chaos drills |
 | Monitoring | [monitoring/README.md](monitoring/README.md) | Prometheus and Grafana (kube-prometheus-stack, `helm/kube-prometheus-stack/`), the km1 dashboard |
 | GitOps | [argocd/README.md](argocd/README.md) | Argo CD (`helm/argo-cd/`) and the km1 Application |
-| Ansible | [ansible/README.md](ansible/README.md) | Setup, inventory, the physical hosts, the SSH policy, the Compose playbook, linting |
+| Ansible | [ansible/README.md](ansible/README.md) | Setup, inventory, the physical hosts, the SSH policy, the network bridge, the Compose playbook, linting |
 | Ansible role `users` | [ansible/roles/users/README.md](ansible/roles/users/README.md) | Role variables, removing accounts and sudo rules |
 | Ansible role `ssh_hardening` | [ansible/roles/ssh_hardening/README.md](ansible/roles/ssh_hardening/README.md) | What the role enforces, `AllowGroups`, how a change is applied safely |
 | Ansible role `hypervisor` | [ansible/roles/hypervisor/README.md](ansible/roles/hypervisor/README.md) | What the role does, storage layout, default network, `libvirt` group check, verification |
+| Ansible role `host_bridge` | [ansible/roles/host_bridge/README.md](ansible/roles/host_bridge/README.md) | Network layout with `br0`, how a change is applied behind the rollback timer, recovery from the console, rollback tests |
 | Access model | [docs/access-model.md](docs/access-model.md) | Who has which rights on the physical hosts, and why |
 
 ## Roadmap

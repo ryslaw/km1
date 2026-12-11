@@ -52,16 +52,22 @@ address gets a static one from the rest of the subnet:
 | 192.168.100.201–209 | Physical hosts: `ubuntu1` .201, `ubuntu2` .202, .203 kept for a third host |
 | 192.168.100.210–239 | Planned for the lab VMs and the k3s cluster; split when those are built |
 
-The address of each physical host is set statically in `/etc/netplan/50-cloud-init.yaml` on the host (cloud-init
-is disabled, so nothing rewrites the file), and is the `ansible_host` in `ansible/host_vars/`. The two must match.
-The address is not in the router, so a host that falls back to DHCP gets a random pool address instead of its own.
+The address of each physical host is set in `ansible/host_vars/<host>.yml` twice: as `ansible_host`, the address
+Ansible connects to, and as `host_bridge_net_address`, the address the `host_bridge` role puts on `br0` (see
+[Network bridge on the physical hosts](#network-bridge-on-the-physical-hosts)). The role refuses to run when the two
+differ. On the host, the address lives in `/etc/netplan/50-cloud-init.yaml`, which the role writes (cloud-init is
+disabled, so nothing else rewrites the file). The address is not in the router, so a host that falls back to DHCP
+gets a random pool address instead of its own.
 
-To change the address of a host, work at its console: keep a copy of the netplan file outside `/etc/netplan/`
-(every `.yaml` file in that directory is read as configuration), edit the file, check the merged result with
-`sudo netplan get`, and apply it with `sudo netplan try`, which rolls back by itself unless confirmed. Then update
-`ansible_host`, the `Host` line in `~/.ssh/config` on the control node and on the workstation, and `known_hosts`:
-verify the host key fingerprint again (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host) and remove
-the old entry with `ssh-keygen -R <old address>`.
+Changing the address of a host is a console job: the role moves the address Ansible already connects to onto the
+bridge, but it cannot move a host to a new address. At the console, keep a copy of the netplan file outside
+`/etc/netplan/` (every `.yaml` file in that directory is read as configuration), change the address in the file,
+check the merged result with `sudo netplan get`, and apply it with `sudo netplan try`, which rolls back by itself
+unless confirmed. Then update `ansible_host` and `host_bridge_net_address` together, the `Host` line in
+`~/.ssh/config` on the control node and on the workstation, and `known_hosts`: verify the host key fingerprint
+again (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host) and remove the old entry with
+`ssh-keygen -R <old address>`. The next playbook run must report `changed=0`; a change in the netplan file means the
+hand-edited file differs from the role's template.
 
 ## Reaching the physical hosts
 
@@ -207,9 +213,10 @@ The `hypervisor` role turns both hosts into KVM hypervisors managed by libvirt. 
 - a check that the `libvirt` group holds exactly the accounts in `hypervisor_libvirt_members`
   (`ansible/group_vars/hypervisors/hypervisor.yml`).
 
-The role creates no VMs and does not change the host's network. What it does, the storage layout, and how to
-verify it are described in the [hypervisor role README](roles/hypervisor/README.md). Membership of `libvirt` equals
-root on the host; who is in the group and why is recorded in [docs/access-model.md](../docs/access-model.md).
+The role creates no VMs and does not change the host's network (the bridge comes from the `host_bridge` role).
+What it does, the storage layout, and how to verify it are described in the
+[hypervisor role README](roles/hypervisor/README.md). Membership of `libvirt` equals root on the host; who is in the
+group and why is recorded in [docs/access-model.md](../docs/access-model.md).
 
 Roll out one host at a time, `ubuntu2` first, because `ubuntu1` is the control node:
 
@@ -226,6 +233,31 @@ on each install and upgrade, so a new admin makes the next run stop with a messa
 whether the account should manage VMs: remove it with `sudo gpasswd -d <user> libvirt`, or add it to
 `hypervisor_libvirt_members` and record it in `docs/access-model.md` in the same pull request.
 
+## Network bridge on the physical hosts
+
+The `host_bridge` role moves each host's address from its network card (`eno1`) to a Linux bridge `br0`, so VMs
+attached to `br0` get their own addresses on the home LAN and reach the VMs on the other host directly. It runs last
+in `ansible/hypervisors.yml`. The network layout, how a change is applied behind a rollback timer, and how to recover
+from the console are described in the [host_bridge role README](roles/host_bridge/README.md).
+
+Roll out one host at a time, with the console of that host at hand, and `ubuntu1` last, because it is the control
+node:
+
+```
+ansible-playbook -l ubuntu2 ansible/hypervisors.yml --check --diff
+ansible-playbook -l ubuntu2 ansible/hypervisors.yml
+```
+
+**No Docker on a host with VMs.** Docker loads `br_netfilter`, which sends the traffic of every bridge, `br0`
+included, through the iptables `FORWARD` chain, and sets that chain's policy to `DROP`. A VM on such a host gets no
+address and no connection. Docker and k3d were removed from `ubuntu1` for this reason in
+[#60](https://github.com/ryslaw/km1/issues/60). Check a host with:
+
+```
+sudo iptables -S FORWARD | head -1     # -P FORWARD ACCEPT
+lsmod | grep br_netfilter              # no output
+```
+
 ## Running the Compose stack with Ansible
 
 As an alternative to the manual steps in [Running locally](../services/README.md#running-locally), `ansible/playbook.yml` automates the
@@ -234,6 +266,9 @@ same two steps (create `.env` if missing, bring up the Compose stack) on the `lo
 ```
 ansible-playbook ansible/playbook.yml
 ```
+
+It needs Docker on the machine it runs on. The control node (`ubuntu1`) has no Docker since
+[#60](https://github.com/ryslaw/km1/issues/60), so run it on another Linux machine with Docker and Ansible.
 
 Open http://localhost:8000 once all containers report healthy. Running the playbook again is safe: it won't
 overwrite an existing `.env` and won't disrupt already-running containers.
