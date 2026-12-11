@@ -99,9 +99,25 @@ output goes to Ansible.
 overwrites it. A rollback after a failed change of the gateway therefore restores the working `br0` configuration,
 not the old address on `eno1`.
 
+## Docker on the host
+
+Do not run Docker on a host with this role. Docker loads `br_netfilter` and sets
+`net.bridge.bridge-nf-call-iptables=1`, so every frame that `br0` forwards between its ports goes through the
+iptables `FORWARD` chain. Docker also sets that chain's policy to `DROP` when it enables IP forwarding itself
+([Docker on a router](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-on-a-router)). The
+host keeps working, because its own traffic does not pass `FORWARD`, but its VMs get no DHCP address and no
+connection.
+
+Seen on ubuntu1 before Docker was removed in [#60](https://github.com/ryslaw/km1/issues/60): the guest's `eth0` had
+only a link-local IPv6 address, and the packet counter of the `DROP` policy went from 0 to 3520 within minutes. A
+temporary rule `iptables -I DOCKER-USER -i br0 -o br0 -j ACCEPT` let the guest get an address at once. The rule was
+not made permanent: Docker on ubuntu1 was only there for k3d, which nothing needed any more, so Docker was removed
+instead.
+
 ## Requirements
 
 - Ubuntu 24.04 with netplan and systemd-networkd (Ubuntu Server, no NetworkManager).
+- No Docker on the host (see [Docker on the host](#docker-on-the-host)).
 - `/etc/netplan/50-cloud-init.yaml` is the only file in `/etc/netplan`. A second file would be merged with the
   role's file, so the role refuses to run.
 - cloud-init does not manage the network. In this repository cloud-init is disabled on both hosts, so the file
@@ -227,6 +243,25 @@ Results on ubuntu2 (2026-12-10):
 | Reboot | About 26 s without answers. After the start, `br0` is back with the same address and MAC address, `changed=0`. |
 | Wrong gateway | 5 failed pings, rollback from `rescue`, `failed=1 rescued=1`. SSH stayed up during the whole run. |
 | `/32` mask, timer 120 s | The run failed after 70 s with `No route to host`, then `UNREACHABLE` in `rescue`. The timer fired 120 s after it was armed, and the script took 1 s. No answers for ~120 s in total. |
+
+Results on ubuntu1 (2026-12-11), the control node: the first run lost no packets in `ping -O` from ubuntu2, and the
+k3d cluster that still ran there at the time kept running. After Docker and k3d were removed, a reboot brought
+`br0` back with the same address, `FORWARD` policy `ACCEPT` and no `br_netfilter`.
+
+### Test guests
+
+A throwaway [CirrOS](https://download.cirros-cloud.net/) guest on each host, attached with
+`virt-install … --network bridge=br0,model=virtio`, proved that VMs sit on the LAN:
+
+| Check | Result (2026-12-11) |
+|---|---|
+| Guest on ubuntu2 | DHCP address from the router's pool (.44), default route via .1; reaches the gateway and both hosts |
+| Guest on ubuntu1, with Docker | No IPv4 address; frames dropped by Docker's `FORWARD` policy (see [Docker on the host](#docker-on-the-host)) |
+| Guest on ubuntu1, after Docker was removed | DHCP address (.45); reaches the gateway, both hosts and the internet; `FORWARD` policy counter stays at 0 |
+| Guest to guest across hosts | `ping` both ways; each guest's ARP table shows the other guest's MAC address, so the traffic goes straight over the LAN |
+
+The guests were deleted after the tests: the lab VMs are created by Terraform
+([#50](https://github.com/ryslaw/km1/issues/50)).
 
 ## Dependencies
 
