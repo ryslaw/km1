@@ -128,7 +128,6 @@ not the old address on `eno1`.
 | `host_bridge_backup_dir` | `/var/lib/km1-host-bridge` | Where the previous netplan file is kept. |
 | `host_bridge_rollback_unit` | `km1-host-bridge-rollback` | Name of the transient timer and its service. |
 | `host_bridge_rollback_script` | `/usr/local/sbin/km1-host-bridge-rollback` | Path of the rollback script. |
-| `host_bridge_docker_forward_accept` | `false` | Reserved for the rule that lets bridged VM traffic through Docker's `FORWARD` policy on ubuntu1. Not used by any task yet. |
 
 In this repository the card and the address are set per host in `ansible/host_vars/ubuntu1.yml` and
 `ansible/host_vars/ubuntu2.yml`. The mask, gateway and DNS are shared, in
