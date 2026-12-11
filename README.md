@@ -15,13 +15,13 @@ Every change is tracked as an [issue](https://github.com/ryslaw/km1/issues?q=is%
   ShellCheck and the container image builds; images are pushed to GHCR from `main` only, tagged with the commit SHA.
 - **GitOps** — Argo CD syncs `k8s/` from `main`; deploying a new version means changing an image tag in a pull
   request, with no `kubectl` command.
-- **Kubernetes** — a k3d cluster with Traefik Ingress, liveness and readiness probes, and chaos endpoints for
-  drilling database outages.
+- **Kubernetes** — the stack on a local k3d cluster with Traefik Ingress, liveness and readiness probes, and chaos
+  endpoints for drilling database outages; next, a multi-node k3s cluster on the lab VMs.
 - **Observability** — Prometheus metrics in every service, ServiceMonitors, and a Grafana dashboard kept as code.
 - **Infrastructure as Code & configuration management** — the stack on local Docker with Terraform; Ansible run from
   pinned versions against physical Ubuntu hosts, with user accounts and sudo rules managed as code.
-- **Least privilege** — separate admin, operator, auditor and automation accounts with a documented
-  [access model](docs/access-model.md), and job-level token permissions in CI.
+- **Least privilege** — no account holds standing super-admin rights: separate operator, auditor and automation
+  accounts with a documented [access model](docs/access-model.md), and job-level token permissions in CI.
 
 ## Architecture
 
@@ -56,9 +56,9 @@ flowchart LR
   ci -->|squash merge| main[main]
   main -->|"images tagged with the commit SHA"| ghcr[(GHCR)]
   main -->|"Argo CD watches k8s/"| argo[Argo CD]
-  argo --> k3d[k3d cluster]
-  ghcr -->|pull| k3d
-  k3d --> prom["Prometheus + Grafana"]
+  argo --> k8s["Kubernetes cluster<br/>(k3d locally; k3s on the lab VMs next)"]
+  ghcr -->|pull| k8s
+  k8s --> prom["Prometheus + Grafana"]
 ```
 
 ## Tech stack
@@ -68,7 +68,7 @@ flowchart LR
 - **Containerization:** Docker, Docker Compose
 - **CI:** GitHub Actions
 - **Configuration management / IaC:** Ansible, Terraform
-- **Orchestration:** Kubernetes (k3d, Traefik Ingress)
+- **Orchestration:** Kubernetes (k3d locally, k3s on the lab VMs next; Traefik Ingress)
 - **Monitoring:** Prometheus, Grafana (kube-prometheus-stack, Helm)
 - **GitOps:** Argo CD (Helm)
 
@@ -94,7 +94,7 @@ Each area is documented next to its code. Run all commands from the repo root un
 | Services | [services/README.md](services/README.md) | Endpoints, running the stack with Docker Compose |
 | Development | [docs/development.md](docs/development.md) | Linting, testing, CI, container images in GHCR |
 | Terraform | [terraform/README.md](terraform/README.md) | The same stack on local Docker, managed with Terraform |
-| Kubernetes | [k8s/README.md](k8s/README.md) | The k3d cluster, deploying a new version, pulling from GHCR, probes and chaos drills |
+| Kubernetes | [k8s/README.md](k8s/README.md) | A local k3d cluster, deploying a new version, pulling from GHCR, probes and chaos drills |
 | Monitoring | [monitoring/README.md](monitoring/README.md) | Prometheus and Grafana (kube-prometheus-stack, `helm/kube-prometheus-stack/`), the km1 dashboard |
 | GitOps | [argocd/README.md](argocd/README.md) | Argo CD (`helm/argo-cd/`) and the km1 Application |
 | Ansible | [ansible/README.md](ansible/README.md) | Setup, inventory, the physical hosts, the SSH policy, the Compose playbook, linting |
@@ -117,15 +117,19 @@ This project is developed phase by phase, each tracked as a
 6. ✅ Kubernetes deployment
 7. ✅ Observability (metrics & dashboards)
 8. ✅ GitOps & continuous delivery (Argo CD, container images in GHCR)
-9. 🚧 Configuration management II: Ansible on real Linux hosts (roles, Vault, testing; a multi-node k3s cluster)
-10. Automation platform: AWX
-11. Packaging & workload security (a Helm chart for km1, image scanning, pod hardening, per-service database roles)
-12. Cloud foundation: Google Cloud with Terraform (remote state, IAM, networking, keyless CI)
-13. Kubernetes in the cloud: km1 on GKE (managed secrets, network policies)
+9. 🚧 Configuration management II: Ansible on real Linux hosts (KVM hypervisors, VMs with Terraform, a multi-node
+   k3s cluster)
+10. Cloud foundation: Google Cloud with Terraform (remote state, IAM, networking, keyless CI)
+11. Kubernetes in the cloud: km1 on GKE (managed secrets, network policies)
+12. Automation platform: AWX
+13. Packaging & workload security (a Helm chart for km1, image scanning, pod hardening, per-service database roles)
 14. CI/CD across platforms (GitLab CI, Cloud Build and Cloud Deploy, Jenkins)
 15. Operations & SRE on GKE (SLOs, alerting, logging)
 
-Throughout all phases: least privilege on every layer, both for people (admin, operator, developer and auditor roles) and for applications and automation (a dedicated technical account per application, pipeline and tool), and troubleshooting drills on deliberately broken scenarios.
+Throughout all phases: least privilege for every account, as in production teams. Nobody holds standing
+super-admin rights: each team owns its area and only that team has the rights for it, applications, pipelines and
+tools use their own technical accounts, privileged changes run through automation, and full admin access is a
+break-glass exception. Plus troubleshooting drills on deliberately broken scenarios.
 
 ## How I work
 

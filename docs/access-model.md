@@ -9,6 +9,9 @@ Every issue that changes access updates this document in the same pull request.
 ## Principles
 
 - **Least privilege.** Every identity gets only the rights its role needs, on every layer.
+- **No standing super admin.** As in production teams, each team owns its area and only that team has the rights
+  for it. Privileged changes run through automation accounts, and full admin access is a break-glass exception.
+  `ryslaw` is still a full admin today (F7, F9); the planned personas and teams replace it step by step.
 - **People and machines are separate.** People use personal accounts. Automation uses dedicated technical
   accounts, one per application, pipeline, or tool.
 - **Rights come from groups, not from people.** A person is a member of a role group, and the right is
@@ -64,7 +67,7 @@ it, and the `hypervisor` role stops the playbook when the members differ from `h
 | `kkrawczyk`   | SSH key only | `km1-operators`, `km1-ssh-users` | through `%km1-operators`: `/usr/bin/systemctl restart systemd-timesyncd` as root, without a password |
 | `akrawczyk`   | SSH key only | `km1-auditors`, `adm`, `km1-ssh-users` | none |
 | `svc-ansible` | SSH key only | `km1-ssh-users`          | every command as any user, without a password (see F4) |
-| `ryslaw`      | SSH key only; password for `sudo` and the console | ubuntu1: `adm`, `cdrom`, `sudo`, `dip`, `plugdev`, `lxd`, `docker`, `libvirt`, `km1-ssh-users`; ubuntu2: `adm`, `cdrom`, `sudo`, `dip`, `plugdev`, `lxd`, `libvirt`, `km1-ssh-users` | full, with password (`sudo` group) |
+| `ryslaw`      | SSH key only; password for `sudo` and the console | `adm`, `cdrom`, `sudo`, `dip`, `plugdev`, `libvirt`, `km1-ssh-users` (both hosts) | full, with password (`sudo` group) |
 | `root`        | none (SSH refused) | — | — |
 
 What each right is for:
@@ -106,14 +109,19 @@ A lost key is replaced, not recovered: generate a new key pair, replace the publ
 run the playbook. If the lost key belongs to `svc-ansible`, use the bootstrap run as `ryslaw` (see
 [Managing accounts and sudo rules on the physical hosts](../ansible/README.md#managing-accounts-and-sudo-rules-on-the-physical-hosts)).
 
+Credentials that nothing uses are revoked, not kept "just in case". When k3d was retired
+([#60](https://github.com/ryslaw/km1/issues/60)), the two credentials only that cluster used were deleted: the
+read-only deploy key `km1-argocd` (Argo CD's access to this repository) and the classic personal access token with
+`read:packages` (the image pull Secret). A new cluster gets new credentials.
+
 ## Findings and accepted risks
 
 | # | Finding | Risk | Decision |
 |---|---------|------|----------|
-| F1 | `ryslaw` is in the `docker` group on ubuntu1 | Root-equivalent: anyone with this account can start a privileged container without a password | Accepted for now: k3d runs on ubuntu1. Revisit when k3d is retired |
-| F2 | `ryslaw` is in the `lxd` group on both hosts, but LXD is not installed | None today. It becomes root-equivalent if LXD is installed again | Remove the membership when the personal account is cleaned up |
-| F3 | The private keys of all personas and of `svc-ansible` are in the home directory of `ryslaw` on ubuntu1 | Whoever controls `ryslaw` on ubuntu1 can act as every other identity | Accepted in the lab: the personas are fictional. The `svc-ansible` key moves to AWX in phase 10 |
-| F4 | `svc-ansible` can run every command as root without a password | Root-equivalent: whoever holds its private key controls both hosts | Accepted: the usual compromise for a configuration management account. Mitigated by key-only login, a locked password, and a private key that never leaves the control node (see F3). Revisit with AWX in phase 10 |
+| F1 | `ryslaw` is in the `docker` group on ubuntu1 | Root-equivalent: anyone with this account can start a privileged container without a password | Resolved 2026-12-11 ([#60](https://github.com/ryslaw/km1/issues/60)): k3d and Docker removed from ubuntu1, the `docker` group deleted |
+| F2 | `ryslaw` is in the `lxd` group on both hosts, but LXD is not installed | None today. It becomes root-equivalent if LXD is installed again | Resolved 2026-12-11 ([#60](https://github.com/ryslaw/km1/issues/60)): membership removed on both hosts |
+| F3 | The private keys of all personas and of `svc-ansible` are in the home directory of `ryslaw` on ubuntu1 | Whoever controls `ryslaw` on ubuntu1 can act as every other identity | Accepted in the lab: the personas are fictional. The `svc-ansible` key moves to AWX in phase 12 |
+| F4 | `svc-ansible` can run every command as root without a password | Root-equivalent: whoever holds its private key controls both hosts | Accepted: the usual compromise for a configuration management account. Mitigated by key-only login, a locked password, and a private key that never leaves the control node (see F3). Revisit with AWX in phase 12 |
 | F5 | A refused `sudo -n` attempt leaves no trace in `auth.log` | The auditor sees every command run through sudo, but not every refused attempt | Accepted for now. Revisit with central logging in phase 15 |
 | F6 | An account or sudo rule whose entry is deleted from the list stays on the hosts | Orphaned access: a person who left keeps their login and rights, and nothing in the repo shows it | Accepted: revoking is an explicit step (`state: absent`, run, then delete the entry), documented in the role defaults and the README. Revisit if the role gets a mode that removes everything not listed |
 | F7 | The SSH keys of `ryslaw` are not managed by Ansible | The key of a retired or lost workstation keeps working until someone removes it by hand, and nothing in the repo shows it | Accepted: `ryslaw` is the bootstrap and break-glass admin, and its keys must not depend on Ansible working. Review `~/.ssh/authorized_keys` of `ryslaw` on both hosts when a workstation is retired. Revisit when the planned admin persona `dnorek` exists |
