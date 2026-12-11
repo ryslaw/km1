@@ -9,6 +9,12 @@ The service images are pulled from GitHub Container Registry (GHCR), where CI pu
 each image to a commit SHA. The application itself is deployed without Helm; Helm is used only for the optional monitoring
 stack (see [Monitoring](../monitoring/README.md)).
 
+The lab hosts no longer run this cluster. k3d and Docker were removed from ubuntu1 in
+[#60](https://github.com/ryslaw/km1/issues/60): nothing needed the cluster any more, and Docker's firewall policy
+dropped the traffic of the VMs on the `br0` bridge. The steps below still work on any machine with Docker. The next
+cluster for km1 is k3s on the lab VMs ([#51](https://github.com/ryslaw/km1/issues/51),
+[#53](https://github.com/ryslaw/km1/issues/53)).
+
 1. Install k3d and kubectl (not part of `requirements-dev.txt`; see the
    [k3d install docs](https://k3d.io/#installation) and the [kubectl install docs](https://kubernetes.io/docs/tasks/tools/)).
    Keep kubectl within one minor version of the cluster's Kubernetes version (`kubectl version`).
