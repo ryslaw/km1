@@ -1,24 +1,24 @@
 # Terraform
 
-An alternative to [Docker Compose](../services/README.md#running-locally): the `terraform/` directory describes the same
-stack declaratively (network, Postgres volumes, images built from each service's `Dockerfile`, and containers) using the
-`kreuzwerker/docker` provider against your local Docker daemon. State is kept locally in `terraform/terraform.tfstate`
-(gitignored) — no remote backend or cloud provider.
+An alternative to [Docker Compose](../../services/README.md#running-locally): the `terraform/local-docker/` directory
+describes the same stack declaratively (network, Postgres volumes, images built from each service's `Dockerfile`, and
+containers) using the `kreuzwerker/docker` provider against your local Docker daemon. State is kept locally in
+`terraform/local-docker/terraform.tfstate` (gitignored) — no remote backend or cloud provider.
 
 1. Install Terraform (not part of `requirements-dev.txt`; install separately, see the
    [Terraform install docs](https://developer.hashicorp.com/terraform/install)).
 2. Copy the variables template and fill in your own Postgres credentials:
    ```
-   cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+   cp terraform/local-docker/terraform.tfvars.example terraform/local-docker/terraform.tfvars
    ```
-3. From the `terraform/` directory, download the provider and bring up the stack:
+3. From the `terraform/local-docker/` directory, download the provider and bring up the stack:
    ```
-   cd terraform
+   cd terraform/local-docker
    terraform init
    terraform apply
    ```
 4. Open http://localhost:8000 — services are published on the same host ports as with
-   [Compose](../services/README.md#running-locally) (8001–8003).
+   [Compose](../../services/README.md#running-locally) (8001–8003).
 
 Running `terraform apply` again with no changes reports `No changes`. Tear everything down with `terraform destroy` —
 this removes the containers, images, network, and the Postgres volumes (database data is lost).
