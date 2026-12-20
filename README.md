@@ -127,6 +127,10 @@ This project is developed phase by phase, each tracked as a
 14. CI/CD across platforms (GitLab CI, Cloud Build and Cloud Deploy, Jenkins)
 15. Operations & SRE on GKE (SLOs, alerting, logging)
 
+Ideas that are not planned for now stay in a permanent backlog: open issues with the
+[`on-hold`](https://github.com/ryslaw/km1/issues?q=is%3Aissue%20label%3Aon-hold) label and no milestone. An issue leaves
+the backlog only when it is moved into a phase milestone.
+
 Throughout all phases: least privilege for every account, as in production teams. Nobody holds standing
 super-admin rights: each team owns its area and only that team has the rights for it, applications, pipelines and
 tools use their own technical accounts, privileged changes run through automation, and full admin access is a
@@ -134,9 +138,15 @@ break-glass exception. Plus troubleshooting drills on deliberately broken scenar
 
 ## How I work
 
-- Every change starts as an issue (see `.github/ISSUE_TEMPLATE/`) assigned to a phase milestone.
-- Each issue gets its own branch and pull request (see `.github/PULL_REQUEST_TEMPLATE.md`); `main` accepts changes
-  only through pull requests that pass CI, merged with squash.
+- Work is planned on GitHub in three levels: a phase is a milestone, a milestone holds features, and each feature is
+  split into small tasks added as its sub-issues. A task fits in one or two evenings; the issue templates in
+  `.github/ISSUE_TEMPLATE/` cover features, tasks and bugs.
+- Issue types (Feature, Task, Bug), sub-issues and "blocked by" dependencies are native GitHub features, not labels,
+  so the order of work is visible on the issues themselves.
+- One task = one branch from `main` = one pull request (see `.github/PULL_REQUEST_TEMPLATE.md`). A feature gets no
+  pull request of its own: it is closed when its last task is merged and its "done when" criteria hold.
+- `main` accepts changes only through pull requests that pass CI, merged with squash, and it stays working after
+  every task.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/).
 - A change that touches an area also updates that area's document from the [documentation map](#documentation).
 

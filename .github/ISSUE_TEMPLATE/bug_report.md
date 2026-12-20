@@ -2,7 +2,8 @@
 name: Bug report
 about: Something is broken or behaves unexpectedly
 title: ""
-labels: bug
+labels: ""
+type: Bug
 assignees: ""
 ---
 
