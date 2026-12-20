@@ -110,13 +110,18 @@
 
 - name: Validate libvirt group
   ansible.builtin.assert:
-    that: hypervisor_libvirt_actual == hypervisor_libvirt_members | sort
+    that:
+      - hypervisor_libvirt_extra | length == 0
+      - ansible_check_mode or hypervisor_libvirt_missing | length == 0
     fail_msg: >-
-      The libvirt group on {{ inventory_hostname }} has {{ hypervisor_libvirt_actual }},
-      expected {{ hypervisor_libvirt_members | sort }}. Membership in libvirt equals root on the host.
+      The libvirt group on {{ inventory_hostname }} has unexpected members {{ hypervisor_libvirt_extra }}
+      and is missing {{ hypervisor_libvirt_missing }}. Membership in libvirt equals root on the host.
       Remove an unexpected account with 'sudo gpasswd -d <user> libvirt' or, if it is intended,
       add it to hypervisor_libvirt_members in group_vars/hypervisors/hypervisor.yml.
       Add a missing account with 'sudo gpasswd -a <user> libvirt' or remove it from that list.
       The libvirt-daemon-system package adds every sudo member on each install and upgrade.
+      In check mode only unexpected members fail, because accounts are not really created.
   vars:
     hypervisor_libvirt_actual: "{{ (ansible_facts.getent_group.libvirt[2].split(',') if ansible_facts.getent_group.libvirt[2] else []) | sort }}"
+    hypervisor_libvirt_extra: "{{ hypervisor_libvirt_actual | difference(hypervisor_libvirt_members) }}"
+    hypervisor_libvirt_missing: "{{ hypervisor_libvirt_members | difference(hypervisor_libvirt_actual) }}"

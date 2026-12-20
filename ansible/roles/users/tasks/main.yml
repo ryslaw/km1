@@ -27,6 +27,10 @@
   loop: "{{ users_accounts }}"
   become: true
 
+- name: Get users accounts
+  ansible.builtin.getent:
+    database: passwd
+
 - name: Manage ssh access keys
   ansible.posix.authorized_key:
     key: "{{ item.ssh_public_key }}"
@@ -35,7 +39,9 @@
     exclusive: true
   loop: "{{ users_accounts }}"
   become: true
-  when: item.state | default("present") != "absent"
+  when:
+    - item.state | default("present") != "absent"
+    - not ansible_check_mode or item.name in ansible_facts.getent_passwd
 
 - name: Install sudo rules
   ansible.builtin.template:
