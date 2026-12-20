@@ -14,6 +14,9 @@ users_accounts:
   - name: svc-ansible
     groups: ["km1-ssh-users"]
     ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMfn8p1P++qYOuVHaE2cMZWdVrgCwj9UcySqQP5yGKkH svc-ansible@km1"
+  - name: svc-terraform
+    groups: ["km1-ssh-users", "libvirt"]
+    ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHYPwCHpvX0AF+0Eio/Ujes74/2fLAzKEfcrW39faHMQ svc-terraform@km1"
 
 users_sudoers:
   - name: km1-operators

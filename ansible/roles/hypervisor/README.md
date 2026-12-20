@@ -42,7 +42,7 @@ The pool and the network each use separate tasks for the state and for autostart
 | `hypervisor_lv_mountpoint` | `/var/lib/libvirt/images` | Where the volume is mounted, and the path of the pool. |
 | `hypervisor_pool_name` | `default` | libvirt storage pool on the mount point. |
 | `hypervisor_network_name` | `default` | libvirt network created by the package, which the role stops. |
-| `hypervisor_libvirt_members` | `[]` | Accounts expected in the `libvirt` group. The role only checks, it adds nobody. |
+| `hypervisor_libvirt_members` | `[]` | Accounts expected in the `libvirt` group. The role only checks, it adds nobody. An account managed by the `users` role gets the group from its own entry there. |
 
 In this repository `hypervisor_vg` is set in `ansible/host_vars/ubuntu1.yml` (`ubuntu-vg`) and
 `ansible/host_vars/ubuntu2.yml` (`ubuntu-vg-1`). `hypervisor_lv_size` and `hypervisor_libvirt_members` are set in
@@ -93,8 +93,13 @@ disables its autostart. It is stopped, not removed: it stays defined, so it can 
 
 Membership of `libvirt` equals root on the host: a member can start a VM with the host's disk or root file
 system attached. The role therefore adds nobody, and only checks. It reads the group with `getent` and stops the
-play when the members differ from `hypervisor_libvirt_members`, in either direction. The comparison ignores order.
-The message names both lists and the fix.
+play when the members differ from `hypervisor_libvirt_members`, in either direction: an unexpected member (in the
+group, not in the list) or a missing one (in the list, not in the group). The comparison ignores order. The message
+names the unexpected and the missing members and the fix.
+
+In check mode only unexpected members stop the play. An account added in the same change is not really created by
+the `users` role in check mode, so it would always show as missing. An unexpected member is the case that matters
+for security, and it is never ignored.
 
 The check exists because two things change the group without Ansible:
 
@@ -112,6 +117,8 @@ Who is in the group and why is recorded in [docs/access-model.md](../../../docs/
   passes cleanly.
 - Before the first real run, `--check` reports `changed` for the pool tasks without details, because the pool does
   not exist yet.
+- The `libvirt` group check ignores missing members in check mode, and still stops on unexpected ones
+  (see [libvirt group](#libvirt-group)).
 
 ## Verifying
 
@@ -132,15 +139,20 @@ getent group libvirt
 Always pass `-c qemu:///system`. Without it, a regular user may get the private `qemu:///session` instance
 without any message, and see an empty list.
 
-The role's own safeguards can be tested in check mode. Each run must stop with the role's message:
+The role's own safeguards can be tested. Each of these runs must stop with the role's message:
 
 ```sh
+# No virtualization
 ansible-playbook -l ubuntu2 ansible/hypervisors.yml --check -e hypervisor_kvm_path=/dev/kvm-missing
+# Unexpected members: ryslaw and svc-terraform are in the group but not in the list
 ansible-playbook -l ubuntu2 ansible/hypervisors.yml --check -e '{"hypervisor_libvirt_members": []}'
-ansible-playbook -l ubuntu2 ansible/hypervisors.yml --check -e '{"hypervisor_libvirt_members": ["ryslaw", "akrawczyk"]}'
+# A missing member: akrawczyk is in the list but not in the group. Check mode ignores missing members, so this one
+# is a real run. With the hosts in sync, every earlier task reports ok and only the check fails.
+ansible-playbook -l ubuntu2 ansible/hypervisors.yml -e '{"hypervisor_libvirt_members": ["ryslaw", "svc-terraform", "akrawczyk"]}'
 ```
 
-Pass the list as JSON: with `key=value`, `-e` gives a string, not a list.
+Pass the list as JSON: with `key=value`, `-e` gives a string, not a list. Run `--check --diff` without the extra
+vars first, to make sure the real run changes nothing else.
 
 The access tests are in [docs/access-model.md](../../../docs/access-model.md#libvirt).
 
