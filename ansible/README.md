@@ -131,6 +131,15 @@ logs in with a key and is a member of `km1-ssh-users`.
 exist yet, a check run stops at the first task that needs the group. A real run creates the group first and
 passes.
 
+**`--check` with a new account.** A check run only reports that the account would be created. The key of an
+account that does not exist yet is skipped, and the `libvirt` check of the `hypervisor` role ignores members that
+are still missing. Both are checked fully in the real run; see [Check mode](roles/users/README.md#check-mode).
+
+**The `libvirt` group on a new host.** `svc-terraform` lists `libvirt` among its groups, but the group is created
+by the `libvirt-daemon-system` package, which the `hypervisor` role installs after the `users` role. On a host
+without libvirt the first run therefore stops when it creates `svc-terraform`. Install the package by hand first
+(`sudo apt-get install libvirt-daemon-system`), then run the playbook. The current hosts already have the group.
+
 ## SSH policy on the physical hosts
 
 The `ssh_hardening` role sets the SSH login policy on both hosts:
@@ -229,9 +238,13 @@ On a new host the check run stops partway, because nothing is installed in check
 Running the playbook again should report `changed=0`.
 
 **When the `libvirt` check fails.** The `libvirt-daemon-system` package adds every member of `sudo` to `libvirt`
-on each install and upgrade, so a new admin makes the next run stop with a message naming both lists. Decide
-whether the account should manage VMs: remove it with `sudo gpasswd -d <user> libvirt`, or add it to
-`hypervisor_libvirt_members` and record it in `docs/access-model.md` in the same pull request.
+on each install and upgrade, so a new admin makes the next run stop with a message naming the unexpected and the
+missing members. Decide whether the account should manage VMs: remove it with `sudo gpasswd -d <user> libvirt`, or
+add it to `hypervisor_libvirt_members` and record it in `docs/access-model.md` in the same pull request.
+
+**Giving a managed account `libvirt`.** For an account from `users_accounts` (today only `svc-terraform`), add
+`libvirt` to its `groups` and add the account to `hypervisor_libvirt_members`, in the same change. The `users` role
+sets the membership, and the `hypervisor` role checks it. Record the reason in `docs/access-model.md`.
 
 ## Network bridge on the physical hosts
 

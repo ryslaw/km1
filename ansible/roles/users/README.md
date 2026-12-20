@@ -108,6 +108,17 @@ An absent account is deleted together with its home directory and its primary gr
 account first, because a running process blocks the deletion. An absent sudo rule deletes its file in
 `/etc/sudoers.d/`.
 
+## Check mode
+
+`--check` creates nothing, so an account that does not exist yet has no home directory where its key could be
+checked. The role reads the accounts on the host with `getent` and, in check mode only, skips the key of an account
+that is not there yet. The check run reports the account as `changed` and its key as `skipped`. The real run creates
+the account first and installs its key. For existing accounts the key is checked in check mode as usual, including
+the removal of keys that are not listed.
+
+On a host where a role group does not exist yet, a check run still stops at the first task that needs the group,
+because check mode does not create the group either.
+
 ## Dependencies
 
 None.

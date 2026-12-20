@@ -18,7 +18,8 @@ Every issue that changes access updates this document in the same pull request.
   granted to the group. Linux has no nested groups, so a right that comes from a system group (for example
   `adm`) is assigned to the account directly.
 - **No root-equivalent groups for managed accounts.** `sudo`, `docker`, `lxd`, `libvirt`, and `disk` are
-  never assigned through the account list. Administrative rights go through files in `/etc/sudoers.d/`.
+  never assigned through the account list. Administrative rights go through files in `/etc/sudoers.d/`. The one
+  exception is `libvirt` for `svc-terraform`, which Terraform needs to manage VMs remotely (see F11).
 - **Every right is tested both ways.** A positive test shows the right works. A negative test shows that
   nothing beyond it is possible.
 
@@ -42,6 +43,7 @@ the first name followed by the last name. Each identity has the same name on eve
 | Account       | Used by | Purpose |
 |---------------|---------|---------|
 | `svc-ansible` | Ansible on the control node (ubuntu1) | Runs all playbooks against the physical hosts. It is created and repaired by the bootstrap run as `ryslaw` |
+| `svc-terraform` | Terraform on the control node (ubuntu1) | Creates and removes the lab VMs on both hosts through libvirt over `qemu+ssh` ([#50](https://github.com/ryslaw/km1/issues/50)). Exists on the physical hosts only, not on the VMs |
 
 ## Access matrix
 
@@ -57,8 +59,9 @@ SSH logins are limited by the `ssh_hardening` role, from `ansible/group_vars/hyp
 SSH key only, no `root` login, and only members of `km1-ssh-users`
 (see [SSH policy on the physical hosts](../ansible/README.md#ssh-policy-on-the-physical-hosts)).
 
-The `libvirt` group is not assigned by Ansible. The `libvirt-daemon-system` package adds every member of `sudo` to
-it, and the `hypervisor` role stops the playbook when the members differ from `hypervisor_libvirt_members` in
+The `libvirt` group is assigned by Ansible to `svc-terraform` only, through its entry in `users_accounts`. The
+`libvirt-daemon-system` package adds every member of `sudo` to it, which is how `ryslaw` got in. The `hypervisor`
+role stops the playbook when the members differ from `hypervisor_libvirt_members` in
 `ansible/group_vars/hypervisors/hypervisor.yml` (see
 [KVM hypervisors on the physical hosts](../ansible/README.md#kvm-hypervisors-on-the-physical-hosts)).
 
@@ -67,6 +70,7 @@ it, and the `hypervisor` role stops the playbook when the members differ from `h
 | `kkrawczyk`   | SSH key only | `km1-operators`, `km1-ssh-users` | through `%km1-operators`: `/usr/bin/systemctl restart systemd-timesyncd` as root, without a password |
 | `akrawczyk`   | SSH key only | `km1-auditors`, `adm`, `km1-ssh-users` | none |
 | `svc-ansible` | SSH key only | `km1-ssh-users`          | every command as any user, without a password (see F4) |
+| `svc-terraform` | SSH key only | `km1-ssh-users`, `libvirt` | none |
 | `ryslaw`      | SSH key only; password for `sudo` and the console | `adm`, `cdrom`, `sudo`, `dip`, `plugdev`, `libvirt`, `km1-ssh-users` (both hosts) | full, with password (`sudo` group) |
 | `root`        | none (SSH refused) | — | — |
 
@@ -87,8 +91,12 @@ What each right is for:
 - `root` cannot log in over SSH at all. Two rules refuse it independently: `AllowGroups` (root is not in
   `km1-ssh-users`) and `PermitRootLogin no`.
 - `libvirt` lets `ryslaw` manage VMs, storage pools, and networks through `qemu:///system` without `sudo`. It is
-  root-equivalent (see F9). Only `ryslaw` is a member: `svc-ansible` reaches libvirt through `sudo` and does not
-  need the group, and the operator and the auditor do not manage VMs.
+  root-equivalent (see F9). Its members are `ryslaw` and `svc-terraform`: `svc-ansible` reaches libvirt through
+  `sudo` and does not need the group, and the operator and the auditor do not manage VMs.
+- `svc-terraform` needs `libvirt` and nothing else. Terraform's libvirt provider opens an SSH session as this
+  account and talks to the libvirt socket of the host (`qemu+ssh://svc-terraform@<host>/system`). A remote
+  connection gets the rights of the account it logs in as, and libvirt grants full management only to members of
+  `libvirt`. It has no sudo rule, because creating VMs needs no other root right (see F11).
 - Every local account can open a read-only connection to libvirt (`virsh -r`). It shows the configuration of every
   libvirt object, but changes nothing (see F10).
 
@@ -102,6 +110,7 @@ Private keys are never committed.
 | `kkrawczyk`   | SSH private key | `~/.ssh/km1-kkrawczyk` of `ryslaw` on ubuntu1 | passphrase, file mode 0600 |
 | `akrawczyk`   | SSH private key | `~/.ssh/km1-akrawczyk` of `ryslaw` on ubuntu1 | passphrase, file mode 0600 |
 | `svc-ansible` | SSH private key | `~/.ssh/km1-svc-ansible` of `ryslaw` on ubuntu1 | file mode 0600 only (no passphrase, since automation cannot type one) |
+| `svc-terraform` | SSH private key | `~/.ssh/km1-svc-terraform` of `ryslaw` on ubuntu1 | file mode 0600 only (no passphrase, since automation cannot type one) |
 | `ryslaw`      | SSH private key | `~/.ssh/km1-hypervisors` on ubuntu1 | passphrase, file mode 0600 |
 | `ryslaw`      | SSH private key | `%USERPROFILE%\.ssh\km1-hypervisors` on the Windows workstation | passphrase; loaded once into the Windows ssh-agent (see F8) |
 
@@ -120,7 +129,7 @@ read-only deploy key `km1-argocd` (Argo CD's access to this repository) and the 
 |---|---------|------|----------|
 | F1 | `ryslaw` is in the `docker` group on ubuntu1 | Root-equivalent: anyone with this account can start a privileged container without a password | Resolved 2026-12-11 ([#60](https://github.com/ryslaw/km1/issues/60)): k3d and Docker removed from ubuntu1, the `docker` group deleted |
 | F2 | `ryslaw` is in the `lxd` group on both hosts, but LXD is not installed | None today. It becomes root-equivalent if LXD is installed again | Resolved 2026-12-11 ([#60](https://github.com/ryslaw/km1/issues/60)): membership removed on both hosts |
-| F3 | The private keys of all personas and of `svc-ansible` are in the home directory of `ryslaw` on ubuntu1 | Whoever controls `ryslaw` on ubuntu1 can act as every other identity | Accepted in the lab: the personas are fictional. The `svc-ansible` key moves to AWX in phase 12 |
+| F3 | The private keys of all personas, of `svc-ansible`, and of `svc-terraform` are in the home directory of `ryslaw` on ubuntu1 | Whoever controls `ryslaw` on ubuntu1 can act as every other identity | Accepted in the lab: the personas are fictional. The `svc-ansible` key moves to AWX in phase 12 |
 | F4 | `svc-ansible` can run every command as root without a password | Root-equivalent: whoever holds its private key controls both hosts | Accepted: the usual compromise for a configuration management account. Mitigated by key-only login, a locked password, and a private key that never leaves the control node (see F3). Revisit with AWX in phase 12 |
 | F5 | A refused `sudo -n` attempt leaves no trace in `auth.log` | The auditor sees every command run through sudo, but not every refused attempt | Accepted for now. Revisit with central logging in phase 15 |
 | F6 | An account or sudo rule whose entry is deleted from the list stays on the hosts | Orphaned access: a person who left keeps their login and rights, and nothing in the repo shows it | Accepted: revoking is an explicit step (`state: absent`, run, then delete the entry), documented in the role defaults and the README. Revisit if the role gets a mode that removes everything not listed |
@@ -128,6 +137,7 @@ read-only deploy key `km1-argocd` (Argo CD's access to this repository) and the 
 | F8 | The Windows ssh-agent keeps the key of `ryslaw` across reboots | Anyone signed in to the workstation as that Windows user can use the key without the passphrase | Accepted: the workstation is personal and locked when unattended. Revisit if the workstation is shared |
 | F9 | `ryslaw` is in the `libvirt` group on both hosts | Root-equivalent without a password: a member can start a VM with the host's disk or root file system attached | Accepted: `ryslaw` already has full `sudo`, and the package adds every `sudo` member on each install and upgrade. The `hypervisor` role stops the playbook when the group holds anyone not in `hypervisor_libvirt_members`. Revisit when the planned admin persona `dnorek` exists |
 | F10 | Every local account can open a read-only libvirt connection | It shows the configuration of every libvirt object: names, disk paths and sizes of pools and, later, of VMs. Secrets in the VM configuration are hidden from read-only connections | Accepted: the read-only socket is the package default, and the hosts have only known accounts. Revisit if accounts outside the project get a login |
+| F11 | `svc-terraform` is in the `libvirt` group on both hosts | Root-equivalent without a password: whoever holds its private key can start a VM with the host's disk attached and so control both hosts | Accepted: Terraform has to manage VMs remotely, and libvirt grants that only to `libvirt` members. Mitigated by key-only login, a locked password, no sudo rule, and a private key that never leaves the control node (see F3). Revisit with a narrower libvirt access policy (polkit or libvirt ACLs) or a `command=` restriction in `authorized_keys` |
 
 ## Verification
 
@@ -219,7 +229,7 @@ instance without any message.
 ```sh
 # Members of libvirt: exactly the accounts in hypervisor_libvirt_members
 getent group libvirt
-# libvirt:x:111:ryslaw
+# libvirt:x:111:ryslaw,svc-terraform
 
 # A member manages libvirt without sudo
 virsh -c qemu:///system list --all
@@ -239,3 +249,17 @@ sudo -u akrawczyk virsh -r -c qemu:///system pool-refresh default
 
 The `hypervisor` role checks the group on every run. How to test that check is described in
 [Verifying](../ansible/roles/hypervisor/README.md#verifying) in the role README.
+
+### svc-terraform
+
+Run these from the control node (ubuntu1) as `ryslaw`. `virsh` with a `qemu+ssh` URI logs in like Terraform does:
+as `svc-terraform`, with its key, through the same SSH policy.
+
+```sh
+for h in 192.168.100.201 192.168.100.202; do
+  # Remote management works: an empty table (or the lab VMs), no error
+  virsh -c "qemu+ssh://svc-terraform@$h/system?keyfile=$HOME/.ssh/km1-svc-terraform" list --all
+  # Groups: svc-terraform, libvirt, km1-ssh-users. No sudo: "a password is required" and sudo rc=1
+  ssh -i ~/.ssh/km1-svc-terraform svc-terraform@$h 'id; sudo -n true; echo "sudo rc=$?"'
+done
+```
