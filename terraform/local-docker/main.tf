@@ -51,7 +51,7 @@ resource "docker_image" "service" {
   name     = "km1/${each.key}:local"
 
   build {
-    context = "${path.module}/../services/${each.key}"
+    context = "${path.module}/../../services/${each.key}"
   }
 }
 
@@ -81,7 +81,7 @@ resource "docker_image" "status_page" {
   name = "km1/status-page:local"
 
   build {
-    context = "${path.module}/../services/status-page"
+    context = "${path.module}/../../services/status-page"
   }
 }
 
