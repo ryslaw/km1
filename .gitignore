@@ -33,7 +33,7 @@ build/
 .DS_Store
 Thumbs.db
 
-# Terraform (added ahead of Phase 5)
+# Terraform
 .terraform/
 *.tfstate
 *.tfstate.*
@@ -41,8 +41,14 @@ crash.log
 crash.*.log
 *.tfvars
 *.tfvars.json
-# .terraform.lock.hcl is intentionally NOT ignored — commit it to pin
-# provider versions/hashes for reproducible plans.
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraform.tfstate.lock.info
+*tfplan*
+.terraformrc
+terraform.rc
 
 # Kubernetes local secrets (added ahead of Phase 6)
 kubeconfig*.yaml
