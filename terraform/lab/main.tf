@@ -5,12 +5,19 @@ resource "libvirt_volume" "ubuntu_base_ubuntu1" {
   pool = "default"
   create = {
     content = {
-      url = "/home/ryslaw/km1-images/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img"
+      url = local.image_path
     }
   }
   target = {
     format = {
       type = "qcow2"
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = filesha256(local.image_path) == local.image_sha256
+      error_message = "The SHA-256 of ${local.image_path} does not match the pinned hash. Download and verify the image again."
     }
   }
 }
@@ -22,12 +29,19 @@ resource "libvirt_volume" "ubuntu_base_ubuntu2" {
   pool = "default"
   create = {
     content = {
-      url = "/home/ryslaw/km1-images/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img"
+      url = local.image_path
     }
   }
   target = {
     format = {
       type = "qcow2"
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = filesha256(local.image_path) == local.image_sha256
+      error_message = "The SHA-256 of ${local.image_path} does not match the pinned hash. Download and verify the image again."
     }
   }
 }
