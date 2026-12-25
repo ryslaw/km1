@@ -1,7 +1,7 @@
 resource "libvirt_volume" "ubuntu_base_ubuntu1" {
   provider = libvirt.ubuntu1
 
-  name = "ubuntu-24.04-20261213.qcow2"
+  name = local.image_volume_name
   pool = "default"
   create = {
     content = {
@@ -25,7 +25,7 @@ resource "libvirt_volume" "ubuntu_base_ubuntu1" {
 resource "libvirt_volume" "ubuntu_base_ubuntu2" {
   provider = libvirt.ubuntu2
 
-  name = "ubuntu-24.04-20261213.qcow2"
+  name = local.image_volume_name
   pool = "default"
   create = {
     content = {
