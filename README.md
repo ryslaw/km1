@@ -93,7 +93,8 @@ Each area is documented next to its code. Run all commands from the repo root un
 |---|---|---|
 | Services | [services/README.md](services/README.md) | Endpoints, running the stack with Docker Compose |
 | Development | [docs/development.md](docs/development.md) | Linting, testing, CI, container images in GHCR |
-| Terraform | [terraform/local-docker/README.md](terraform/local-docker/README.md) | The same stack on local Docker, managed with Terraform |
+| Terraform: local Docker | [terraform/local-docker/README.md](terraform/local-docker/README.md) | The same stack on local Docker, managed with Terraform |
+| Terraform: lab hypervisors | [terraform/lab/README.md](terraform/lab/README.md) | The verified Ubuntu cloud image on both KVM hosts, the libvirt provider, changing the image release |
 | Kubernetes | [k8s/README.md](k8s/README.md) | A local k3d cluster, deploying a new version, pulling from GHCR, probes and chaos drills |
 | Monitoring | [monitoring/README.md](monitoring/README.md) | Prometheus and Grafana (kube-prometheus-stack, `helm/kube-prometheus-stack/`), the km1 dashboard |
 | GitOps | [argocd/README.md](argocd/README.md) | Argo CD (`helm/argo-cd/`) and the km1 Application |

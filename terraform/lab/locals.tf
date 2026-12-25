@@ -1,0 +1,10 @@
+locals {
+  keyfile    = pathexpand("~/.ssh/km1-svc-terraform")
+  knownhosts = pathexpand("~/.ssh/known_hosts")
+  uri_suffix = "system?keyfile=${local.keyfile}&knownhosts=${local.knownhosts}"
+
+  image_path        = pathexpand("~/km1-images/release-${local.image_release}/ubuntu-24.04-server-cloudimg-amd64.img")
+  image_sha256      = "ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2"
+  image_release     = "20261213"
+  image_volume_name = "ubuntu-24.04-${local.image_release}.qcow2"
+}
