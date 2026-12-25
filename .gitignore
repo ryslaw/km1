@@ -49,6 +49,8 @@ override.tf.json
 *tfplan*
 .terraformrc
 terraform.rc
+# .terraform.lock.hcl is intentionally NOT ignored — commit it to pin
+# provider versions/hashes for reproducible plans.
 
 # Kubernetes local secrets (added ahead of Phase 6)
 kubeconfig*.yaml
