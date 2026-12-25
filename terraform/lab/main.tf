@@ -1,52 +1,33 @@
-resource "libvirt_volume" "ubuntu_base_ubuntu1" {
-  provider = libvirt.ubuntu1
+module "ubuntu1" {
+  source = "../modules/libvirt-host"
 
-  name = local.image_volume_name
-  pool = "default"
-  create = {
-    content = {
-      url = local.image_path
-    }
-  }
-  target = {
-    format = {
-      type = "qcow2"
-    }
+  providers = {
+    libvirt = libvirt.ubuntu1
   }
 
-  lifecycle {
-    precondition {
-      condition     = filesha256(local.image_path) == local.image_sha256
-      error_message = "The SHA-256 of ${local.image_path} does not match the pinned hash. Download and verify the image again."
-    }
-  }
+  image_path        = local.image_path
+  image_sha256      = local.image_sha256
+  image_volume_name = local.image_volume_name
 }
 
-resource "libvirt_volume" "ubuntu_base_ubuntu2" {
-  provider = libvirt.ubuntu2
+module "ubuntu2" {
+  source = "../modules/libvirt-host"
 
-  name = local.image_volume_name
-  pool = "default"
-  create = {
-    content = {
-      url = local.image_path
-    }
-  }
-  target = {
-    format = {
-      type = "qcow2"
-    }
+  providers = {
+    libvirt = libvirt.ubuntu2
   }
 
-  lifecycle {
-    precondition {
-      condition     = filesha256(local.image_path) == local.image_sha256
-      error_message = "The SHA-256 of ${local.image_path} does not match the pinned hash. Download and verify the image again."
-    }
-  }
+  image_path        = local.image_path
+  image_sha256      = local.image_sha256
+  image_volume_name = local.image_volume_name
 }
 
 moved {
-  from = libvirt_volume.ubuntu_base
-  to   = libvirt_volume.ubuntu_base_ubuntu2
+  from = libvirt_volume.ubuntu_base_ubuntu1
+  to   = module.ubuntu1.libvirt_volume.base
+}
+
+moved {
+  from = libvirt_volume.ubuntu_base_ubuntu2
+  to   = module.ubuntu2.libvirt_volume.base
 }
