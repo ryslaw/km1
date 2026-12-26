@@ -63,3 +63,85 @@ resource "libvirt_volume" "k3s_agent_2_cloudinit" {
     }
   }
 }
+
+resource "libvirt_domain" "k3s_agent_2" {
+  provider = libvirt.ubuntu2
+
+  name        = "k3s-agent-2"
+  type        = "kvm"
+  vcpu        = 2
+  memory      = 7
+  memory_unit = "GiB"
+  running     = true
+  autostart   = true
+
+  os = {
+    type         = "hvm"
+    type_arch    = "x86_64"
+    type_machine = "q35"
+  }
+
+  cpu = {
+    mode = "host-passthrough"
+  }
+
+  features = {
+    acpi = true
+    apic = {}
+  }
+
+  devices = {
+    disks = [
+      {
+        source = {
+          file = {
+            file = libvirt_volume.k3s_agent_2_disk.path
+          }
+        }
+        target = {
+          dev = "vda"
+          bus = "virtio"
+        }
+        driver = {
+          name = "qemu"
+          type = "qcow2"
+        }
+      },
+      {
+        device = "cdrom"
+        source = {
+          file = {
+            file = libvirt_volume.k3s_agent_2_cloudinit.path
+          }
+        }
+        target = {
+          dev = "sda"
+          bus = "sata"
+        }
+      }
+    ]
+    interfaces = [
+      {
+        source = {
+          bridge = {
+            bridge = "br0"
+          }
+        }
+        mac = {
+          address = "52:54:00:64:00:df"
+        }
+        model = {
+          type = "virtio"
+        }
+      }
+    ]
+    consoles = [
+      {
+        target = {
+          type = "serial"
+          port = 0
+        }
+      }
+    ]
+  }
+}
