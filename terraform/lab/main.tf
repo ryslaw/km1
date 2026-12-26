@@ -27,7 +27,7 @@ resource "libvirt_volume" "k3s_agent_2_disk" {
 
   name          = "k3s-agent-2.qcow2"
   pool          = "default"
-  capacity      = 50
+  capacity      = local.ubuntu2_vms["k3s-agent-2"].disk_gib
   capacity_unit = "GiB"
   target = {
     format = {
@@ -75,8 +75,8 @@ resource "libvirt_domain" "k3s_agent_2" {
 
   name        = "k3s-agent-2"
   type        = "kvm"
-  vcpu        = 2
-  memory      = 7
+  vcpu        = local.ubuntu2_vms["k3s-agent-2"].vcpu
+  memory      = local.ubuntu2_vms["k3s-agent-2"].memory_gib
   memory_unit = "GiB"
   running     = true
   autostart   = true
