@@ -17,4 +17,6 @@ locals {
       mac        = "52:54:00:64:00:df"
     }
   }
+
+  ansible_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMfn8p1P++qYOuVHaE2cMZWdVrgCwj9UcySqQP5yGKkH svc-ansible@km1"
 }

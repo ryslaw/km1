@@ -45,10 +45,27 @@ resource "libvirt_volume" "k3s_agent_2_disk" {
 resource "libvirt_cloudinit_disk" "k3s_agent_2" {
   provider = libvirt.ubuntu2
 
-  name           = "k3s-agent-2"
-  user_data      = file("${path.module}/cloud-init/user-data.yaml")
-  meta_data      = file("${path.module}/cloud-init/meta-data.yaml")
-  network_config = file("${path.module}/cloud-init/network-config.yaml")
+  name = "k3s-agent-2"
+  user_data = templatefile(
+    "${path.module}/cloud-init/user-data.yaml.tftpl",
+    {
+      name           = "k3s-agent-2"
+      ssh_public_key = local.ansible_ssh_public_key
+    }
+  )
+  meta_data = templatefile(
+    "${path.module}/cloud-init/meta-data.yaml.tftpl",
+    {
+      name = "k3s-agent-2"
+    }
+  )
+  network_config = templatefile(
+    "${path.module}/cloud-init/network-config.yaml.tftpl",
+    {
+      address = local.ubuntu2_vms["k3s-agent-2"].address
+      mac     = local.ubuntu2_vms["k3s-agent-2"].mac
+    }
+  )
 }
 
 resource "libvirt_volume" "k3s_agent_2_cloudinit" {
@@ -134,7 +151,7 @@ resource "libvirt_domain" "k3s_agent_2" {
           }
         }
         mac = {
-          address = "52:54:00:64:00:df"
+          address = local.ubuntu2_vms["k3s-agent-2"].mac
         }
         model = {
           type = "virtio"

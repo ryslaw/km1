@@ -3,10 +3,10 @@ network:
   ethernets:
     lan:
       match:
-        macaddress: "52:54:00:64:00:df"
+        macaddress: "${mac}"
       set-name: lan0
       addresses:
-        - "192.168.100.223/24"
+        - "${address}/24"
       routes:
         - to: default
           via: "192.168.100.1"
