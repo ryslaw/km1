@@ -62,6 +62,12 @@ resource "libvirt_volume" "k3s_agent_2_cloudinit" {
       url = libvirt_cloudinit_disk.k3s_agent_2.path
     }
   }
+
+  lifecycle {
+    ignore_changes = [
+      create
+    ]
+  }
 }
 
 resource "libvirt_domain" "k3s_agent_2" {
@@ -142,6 +148,12 @@ resource "libvirt_domain" "k3s_agent_2" {
           port = 0
         }
       }
+    ]
+  }
+
+  lifecycle {
+    replace_triggered_by = [
+      libvirt_volume.k3s_agent_2_disk
     ]
   }
 }
