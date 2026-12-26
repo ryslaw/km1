@@ -1,0 +1,9 @@
+#cloud-config
+hostname: k3s-agent-2
+users:
+  - name: svc-ansible
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - ~/.ssh/km1-svc-ansible.pub

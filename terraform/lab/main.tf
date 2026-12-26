@@ -41,3 +41,25 @@ resource "libvirt_volume" "k3s_agent_2_disk" {
     }
   }
 }
+
+resource "libvirt_cloudinit_disk" "k3s_agent_2" {
+  provider = libvirt.ubuntu2
+
+  name           = "k3s-agent-2"
+  user_data      = file("${path.module}/cloud-init/user-data.yaml")
+  meta_data      = file("${path.module}/cloud-init/meta-data.yaml")
+  network_config = file("${path.module}/cloud-init/network-config.yaml")
+}
+
+resource "libvirt_volume" "k3s_agent_2_cloudinit" {
+  provider = libvirt.ubuntu2
+
+  name = "k3s-agent-2-cloudinit.iso"
+  pool = "default"
+
+  create = {
+    content = {
+      url = libvirt_cloudinit_disk.k3s_agent_2.path
+    }
+  }
+}
