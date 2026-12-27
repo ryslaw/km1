@@ -7,4 +7,16 @@ locals {
   image_sha256      = "ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2"
   image_release     = "20261213"
   image_volume_name = "ubuntu-24.04-${local.image_release}.qcow2"
+
+  ubuntu2_vms = {
+    k3s-agent-2 = {
+      vcpu       = 2
+      memory_gib = 7
+      disk_gib   = 50
+      address    = "192.168.100.223"
+      mac        = "52:54:00:64:00:df"
+    }
+  }
+
+  ansible_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMfn8p1P++qYOuVHaE2cMZWdVrgCwj9UcySqQP5yGKkH svc-ansible@km1"
 }

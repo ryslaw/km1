@@ -51,7 +51,8 @@ address gets a static one from the rest of the subnet:
 |---|---|
 | 192.168.100.2–199 | Router DHCP pool: home devices and short-lived test guests |
 | 192.168.100.201–209 | Physical hosts: `ubuntu1` .201, `ubuntu2` .202, .203 kept for a third host |
-| 192.168.100.210–239 | Planned for the lab VMs and the k3s cluster; split when those are built |
+| 192.168.100.210–219 | Free, kept for other lab infrastructure |
+| 192.168.100.220–239 | Kubernetes VMs, see [the VM list](../terraform/lab/README.md#the-vms); .220 kept for a virtual address of the cluster |
 
 The address of each physical host is set in `ansible/host_vars/<host>.yml` twice: as `ansible_host`, the address
 Ansible connects to, and as `host_bridge_net_address`, the address the `host_bridge` role puts on `br0` (see

@@ -1,12 +1,12 @@
 # Terraform: the lab hypervisors
 
-This stack manages what runs on the two KVM hypervisors of the lab, `ubuntu1` and `ubuntu2`. Today it puts a verified
-Ubuntu 24.04 cloud image, the base for the disks of the lab VMs, into the `default` storage pool of both hosts. The VMs
-themselves come next ([#91](https://github.com/ryslaw/km1/issues/91), [#92](https://github.com/ryslaw/km1/issues/92)).
+This stack manages what runs on the two KVM hypervisors of the lab, `ubuntu1` and `ubuntu2`: a verified Ubuntu 24.04
+cloud image on both hosts, and the lab VMs built on it. The first VM, `k3s-agent-2`, runs on `ubuntu2`; the VMs on
+`ubuntu1` come next ([#92](https://github.com/ryslaw/km1/issues/92)).
 
-The hosts have to be prepared first with the [`hypervisor`](../../ansible/roles/hypervisor/README.md) and
-[`users`](../../ansible/roles/users/README.md) Ansible roles, which set up libvirt, the storage pool and the
-`svc-terraform` account.
+The hosts have to be prepared first with the [`hypervisor`](../../ansible/roles/hypervisor/README.md),
+[`host_bridge`](../../ansible/roles/host_bridge/README.md) and [`users`](../../ansible/roles/users/README.md) Ansible
+roles, which set up libvirt, the storage pool, the `br0` bridge and the `svc-terraform` account.
 
 ## Layout
 
@@ -14,14 +14,36 @@ The hosts have to be prepared first with the [`hypervisor`](../../ansible/roles/
 |---|---|
 | `terraform/lab/versions.tf` | Terraform version and the libvirt provider, pinned to an exact version |
 | `terraform/lab/providers.tf` | One provider configuration per host |
-| `terraform/lab/locals.tf` | Connection settings; the image release, its expected SHA-256, path and volume name |
+| `terraform/lab/locals.tf` | Connection settings; the image release; the VMs of each host; the public key of `svc-ansible` |
 | `terraform/lab/main.tf` | One call of the `libvirt-host` module per host |
-| `terraform/modules/libvirt-host/` | What one hypervisor gets: the base image volume and its checksum check |
+| `terraform/modules/libvirt-host/` | What one hypervisor gets: the base image and, for every VM, its disk, cloud-init data and definition |
+| `terraform/modules/libvirt-host/cloud-init/` | Templates of the cloud-init files |
 
 The module is called once per host because a resource with `for_each` cannot choose its provider per instance.
 
 There is deliberately **no default provider**: both configurations have an alias (`libvirt.ubuntu1`,
 `libvirt.ubuntu2`), so every module call has to say which host it is for and nothing lands silently on one of them.
+
+## The VMs
+
+| VM | Host | vCPU | Memory | Disk | Address | MAC |
+|---|---|---|---|---|---|---|
+| `k3s-agent-2` | `ubuntu2` | 2 | 7 GiB | 50 GiB | 192.168.100.223 | `52:54:00:64:00:df` |
+
+**Addresses.** 192.168.100.220–239 is reserved for Kubernetes (see
+[Network addresses](../../ansible/README.md#network-addresses)). The MAC follows from the IP address: `52:54:00` is the
+usual KVM prefix, `64` is 100 in hex (the third part of the address), `00` is fixed, and the last byte is the last part
+of the address in hex (223 = `df`; `printf '%x\n' 223`).
+
+**Disks** are thin overlays of the base image: the VM reads the system from the image and writes only to its own file,
+so 50 GiB is the limit, not the space taken on the host.
+
+**First boot.** cloud-init sets the hostname, the static address and one account, `svc-ansible`, with its SSH key and
+passwordless sudo. The default `ubuntu` user is not created and no account has a password. The public key in `locals.tf`
+is a copy of the one in `ansible/group_vars/hypervisors/users.yml`: change both together.
+
+To add a VM, add it to the map of its host in `locals.tf` and make sure the module call of that host gets the map as
+`vms`.
 
 ## Requirements
 
@@ -82,12 +104,17 @@ terraform plan
 terraform apply
 ```
 
-A second `terraform plan` must report `No changes`. To see the image on a host:
+A second `terraform plan` must report `No changes`. To see the VMs and their files on a host:
 
 ```
-virsh -c "qemu+ssh://svc-terraform@192.168.100.202/system?keyfile=$HOME/.ssh/km1-svc-terraform" \
-  vol-list default --details
+U="qemu+ssh://svc-terraform@192.168.100.202/system?keyfile=$HOME/.ssh/km1-svc-terraform"
+virsh -c "$U" list --all
+virsh -c "$U" vol-list default --details
 ```
+
+**After a reboot of the control node** the plan shows one `libvirt_cloudinit_disk` to add for every VM. The provider
+keeps the generated ISO files in `/tmp`, which Ubuntu clears at boot. Applying the plan only writes the local files
+again; the VMs are not touched.
 
 **The checksum check.** Before anything is uploaded, a `precondition` in the module compares the SHA-256 of the local
 file with `image_sha256`. If they differ, `terraform plan` stops with `Resource precondition failed`. Download and
@@ -96,7 +123,48 @@ on every plan, so the image has to stay on the control node after the upload.
 
 It covers the local file only: Terraform does not notice when the content of the volume on a host changes later.
 
+## First login to a VM
+
+A new VM generates its own SSH host keys and prints their fingerprints on the serial console during the first boot.
+Watch the console in a second terminal, started before `terraform apply` (`U` as above; leave with `Ctrl+]`):
+
+```
+until virsh -c "$U" console k3s-agent-2; do sleep 1; done
+```
+
+Then log in and compare the ED25519 fingerprint before accepting it:
+
+```
+ssh -i ~/.ssh/km1-svc-ansible svc-ansible@192.168.100.223
+```
+
+On the VM, `cloud-init status --long` must report `status: done` and no errors. The console is for watching only: no
+account has a password to log in with.
+
+## Rebuilding a VM
+
+cloud-init applies its data only on the first boot, so changing the templates or an address in `locals.tf` does **not**
+reconfigure the system on a running VM. Accounts and keys on a running VM are Ansible's job. To build the VM again from
+the current code, ask for it explicitly:
+
+```
+terraform apply \
+  -replace='module.ubuntu2.libvirt_volume.disk["k3s-agent-2"]' \
+  -replace='module.ubuntu2.libvirt_volume.cloudinit["k3s-agent-2"]'
+```
+
+**This deletes everything on the disk of the VM.** Expect the disk, the cloud-init volume and the VM, which follows its
+disk, to be replaced, and nothing else on the hosts. Both options are needed: without the second one the new VM starts
+with the old cloud-init data, and without the first one it keeps the old disk, where cloud-init has already run.
+
+The rebuilt VM has new host keys: run `ssh-keygen -R 192.168.100.223`, then log in as described above. Start watching
+the console only after confirming the plan, or it attaches to the old VM.
+
 ## Changing the image release
+
+The base image is protected with `prevent_destroy`, because a VM stops working when the image under its disk is
+deleted. Terraform refuses any plan that would delete it, including `terraform destroy` of the whole stack, with
+`Instance cannot be destroyed`. A new release therefore means **rebuilding every VM**, with the loss of its data:
 
 1. Download and verify the new release as described above.
 2. In `locals.tf`, change `image_release` and `image_sha256`. The path and the volume name follow from the release; take
@@ -104,11 +172,11 @@ It covers the local file only: Terraform does not notice when the content of the
    ```
    grep 'server-cloudimg-amd64.img$' ~/km1-images/release-<date>/SHA256SUMS
    ```
-3. Run `terraform plan`. Expect `2 to add, 0 to change, 2 to destroy`: the new image **replaces** the old one on both
-   hosts, they are not kept side by side.
-
-This is safe only as long as no VM disk is built on the image. A disk that uses it as a backing file stops working when
-the image is deleted.
+3. Remove `prevent_destroy = true` from `terraform/modules/libvirt-host/main.tf` for this one change.
+4. Run `terraform apply` with both `-replace` options from [Rebuilding a VM](#rebuilding-a-vm) for **every** VM. The
+   plan must replace the image on both hosts and the disk, the cloud-init volume and the domain of each VM. If a disk is
+   to be `updated in-place`, stop: its `-replace` is missing, and the provider cannot change an existing disk.
+5. Put `prevent_destroy = true` back.
 
 ## Updating the libvirt provider
 
@@ -116,8 +184,17 @@ The provider is pinned to an exact version because attribute names have changed 
 update it, read the release notes, change the version in `versions.tf`, run `terraform init -upgrade`, and check that
 `terraform plan` reports `No changes`. Commit `versions.tf` together with `.terraform.lock.hcl`.
 
+## Troubleshooting
+
+**`Could not open '...ubuntu-24.04-....qcow2': Permission denied` when a VM starts.** AppArmor blocks the base image. The
+disks in the module use `source.file` for this reason: with `source.volume`, libvirt on Ubuntu does not add the base
+image to the AppArmor profile of the VM
+([Launchpad 1677398](https://bugs.launchpad.net/ubuntu/+source/libvirt/+bug/1677398),
+[provider issue 1354](https://github.com/dmacvicar/terraform-provider-libvirt/issues/1354)). Do not work around it with
+`security_driver = "none"`, which turns the protection off for every VM on the host.
+
 ## State
 
 The state is a local file, `terraform/lab/terraform.tfstate`, and is not committed. It is the only record of what
-Terraform created: without it, Terraform would try to create the volumes again. Run the stack from one place only, the
+Terraform created: without it, Terraform would try to create the volumes and VMs again. Run the stack from one place only, the
 control node.

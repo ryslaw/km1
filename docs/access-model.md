@@ -42,7 +42,7 @@ the first name followed by the last name. Each identity has the same name on eve
 
 | Account       | Used by | Purpose |
 |---------------|---------|---------|
-| `svc-ansible` | Ansible on the control node (ubuntu1) | Runs all playbooks against the physical hosts. It is created and repaired by the bootstrap run as `ryslaw` |
+| `svc-ansible` | Ansible on the control node (ubuntu1) | Runs all playbooks against the physical hosts, where it is created and repaired by the bootstrap run as `ryslaw`. On the lab VMs cloud-init creates it on the first boot, with passwordless sudo, as the only account that can log in ([VM list](../terraform/lab/README.md#the-vms)) |
 | `svc-terraform` | Terraform on the control node (ubuntu1) | Creates and removes the lab VMs on both hosts through libvirt over `qemu+ssh` ([#50](https://github.com/ryslaw/km1/issues/50)). Exists on the physical hosts only, not on the VMs |
 
 ## Access matrix
