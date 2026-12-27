@@ -18,3 +18,20 @@ variable "pool" {
   description = "libvirt storage pool that holds the volume."
   default     = "default"
 }
+
+variable "vms" {
+  type = map(object({
+    vcpu       = number
+    memory_gib = number
+    disk_gib   = number
+    address    = string
+    mac        = string
+  }))
+  description = "VMs to create on this host, keyed by VM name."
+  default     = {}
+}
+
+variable "ansible_ssh_public_key" {
+  type        = string
+  description = "Public SSH key of svc-ansible, installed on every VM by cloud-init."
+}
