@@ -8,7 +8,8 @@ directories.
 
 The Ansible tools are pinned in `ansible/requirements.txt` and installed into their own virtual environment, separate
 from the services' root `.venv` (which pins different versions of shared dependencies such as Jinja2). The collections
-are pinned to exact versions in `ansible/requirements.yml`.
+are pinned to exact versions in `ansible/requirements.yml` and installed from their GitHub repositories, so an outage
+of Ansible Galaxy does not block CI.
 
 ```
 python3 -m venv --prompt km1-ansible ansible/.venv
