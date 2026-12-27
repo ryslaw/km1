@@ -17,6 +17,8 @@ resource "libvirt_volume" "base" {
       condition     = filesha256(var.image_path) == var.image_sha256
       error_message = "The SHA-256 of ${var.image_path} does not match the pinned hash. Download and verify the image again."
     }
+
+    prevent_destroy = true
   }
 }
 
