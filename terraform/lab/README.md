@@ -1,8 +1,8 @@
 # Terraform: the lab hypervisors
 
 This stack manages what runs on the two KVM hypervisors of the lab, `ubuntu1` and `ubuntu2`: a verified Ubuntu 24.04
-cloud image on both hosts, and the lab VMs built on it. The first VM, `k3s-agent-2`, runs on `ubuntu2`; the VMs on
-`ubuntu1` come next ([#92](https://github.com/ryslaw/km1/issues/92)).
+cloud image on both hosts, and the three lab VMs built on it, meant for a k3s cluster
+([#51](https://github.com/ryslaw/km1/issues/51)).
 
 The hosts have to be prepared first with the [`hypervisor`](../../ansible/roles/hypervisor/README.md),
 [`host_bridge`](../../ansible/roles/host_bridge/README.md) and [`users`](../../ansible/roles/users/README.md) Ansible
@@ -28,6 +28,8 @@ There is deliberately **no default provider**: both configurations have an alias
 
 | VM | Host | vCPU | Memory | Disk | Address | MAC |
 |---|---|---|---|---|---|---|
+| `k3s-server-1` | `ubuntu1` | 2 | 4 GiB | 30 GiB | 192.168.100.221 | `52:54:00:64:00:dd` |
+| `k3s-agent-1` | `ubuntu1` | 2 | 7 GiB | 50 GiB | 192.168.100.222 | `52:54:00:64:00:de` |
 | `k3s-agent-2` | `ubuntu2` | 2 | 7 GiB | 50 GiB | 192.168.100.223 | `52:54:00:64:00:df` |
 
 **Addresses.** 192.168.100.220–239 is reserved for Kubernetes (see
@@ -37,6 +39,12 @@ of the address in hex (223 = `df`; `printf '%x\n' 223`).
 
 **Disks** are thin overlays of the base image: the VM reads the system from the image and writes only to its own file,
 so 50 GiB is the limit, not the space taken on the host.
+
+**Memory on `ubuntu1`.** This host is also the control node, so its VMs must not take all of its memory. They are given
+11 GiB of 15.5 GiB, which leaves about 4.5 GiB for the host itself; it uses about 2 GiB. Count the memory given to the
+VMs, not what `free` shows: the host hands memory to a VM only when the VM first uses it, so a new VM looks much smaller
+than it can become. `virsh dommemstat <vm>` shows both numbers in KiB: `actual` is the limit, `rss` is what the VM takes
+on the host now.
 
 **First boot.** cloud-init sets the hostname, the static address and one account, `svc-ansible`, with its SSH key and
 passwordless sudo. The default `ubuntu` user is not created and no account has a password. The public key in `locals.tf`
@@ -126,7 +134,8 @@ It covers the local file only: Terraform does not notice when the content of the
 ## First login to a VM
 
 A new VM generates its own SSH host keys and prints their fingerprints on the serial console during the first boot.
-Watch the console in a second terminal, started before `terraform apply` (`U` as above; leave with `Ctrl+]`):
+Watch the console in a second terminal, started before `terraform apply` (`U` as above, with the address of the host
+the VM runs on; leave with `Ctrl+]`):
 
 ```
 until virsh -c "$U" console k3s-agent-2; do sleep 1; done
@@ -145,7 +154,7 @@ account has a password to log in with.
 
 cloud-init applies its data only on the first boot, so changing the templates or an address in `locals.tf` does **not**
 reconfigure the system on a running VM. Accounts and keys on a running VM are Ansible's job. To build the VM again from
-the current code, ask for it explicitly:
+the current code, ask for it explicitly, with the module of its host and its name:
 
 ```
 terraform apply \
