@@ -49,17 +49,19 @@ the first name followed by the last name. Each identity has the same name on eve
 
 ### Physical hosts (ubuntu1, ubuntu2)
 
-Managed by the `users` role in `ansible/roles/users/`, from `ansible/group_vars/hypervisors/users.yml`: role
-groups from `users_groups`, accounts from `users_accounts`, and sudo rules from `users_sudoers`. Each sudo rule is
+Managed by the `users` role in `ansible/roles/users/`: role groups from `users_groups`, accounts from
+`users_accounts`, and sudo rules from `users_sudoers`. The groups, the sudo rules and the accounts meant for every lab
+machine are in `ansible/group_vars/lab/users.yml`. What only the physical hosts get, `svc-terraform` and the group
+membership of `ryslaw`, is in `ansible/group_vars/hypervisors/users.yml`. Each sudo rule is
 one file in `/etc/sudoers.d/` (owner `root:root`, mode `0440`), checked with `visudo` before it is installed.
 Access is revoked by setting the entry's `state` to `absent` and running the playbook. Only then is the entry
 removed from the list (see F6).
 
-SSH logins are limited by the `ssh_hardening` role, from `ansible/group_vars/hypervisors/ssh_hardening.yml`:
+SSH logins are limited by the `ssh_hardening` role, from `ansible/group_vars/lab/ssh_hardening.yml`:
 SSH key only, no `root` login, and only members of `km1-ssh-users`
 (see [SSH policy on the physical hosts](../ansible/README.md#ssh-policy-on-the-physical-hosts)).
 
-The `libvirt` group is assigned by Ansible to `svc-terraform` only, through its entry in `users_accounts`. The
+The `libvirt` group is assigned by Ansible to `svc-terraform` only, through its entry in `hypervisors_users_accounts`. The
 `libvirt-daemon-system` package adds every member of `sudo` to it, which is how `ryslaw` got in. The `hypervisor`
 role stops the playbook when the members differ from `hypervisor_libvirt_members` in
 `ansible/group_vars/hypervisors/hypervisor.yml` (see
@@ -102,8 +104,8 @@ What each right is for:
 
 ## Secrets
 
-Where the secret of each identity lives. Public keys are committed in `ansible/group_vars/hypervisors/users.yml`.
-Private keys are never committed.
+Where the secret of each identity lives. Public keys are committed in `ansible/group_vars/lab/users.yml`, and
+the one of `svc-terraform` in `ansible/group_vars/hypervisors/users.yml`. Private keys are never committed.
 
 | Identity      | Secret | Location | Protection |
 |---------------|--------|----------|------------|

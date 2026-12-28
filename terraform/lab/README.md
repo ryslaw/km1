@@ -48,7 +48,7 @@ on the host now.
 
 **First boot.** cloud-init sets the hostname, the static address and one account, `svc-ansible`, with its SSH key and
 passwordless sudo. The default `ubuntu` user is not created and no account has a password. The public key in `locals.tf`
-is a copy of the one in `ansible/group_vars/hypervisors/users.yml`: change both together.
+is a copy of the one in `ansible/group_vars/lab/users.yml`: change both together.
 
 To add a VM, add it to the map of its host in `locals.tf` and make sure the module call of that host gets the map as
 `vms`.

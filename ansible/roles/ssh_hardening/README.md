@@ -48,7 +48,7 @@ ssh_hardening_allow_groups:
 - Non-empty list: an `AllowGroups` line with the groups separated by spaces. An account outside every listed
   group cannot log in, even with a valid key. This includes the account Ansible connects with.
 
-In this repository the list is set in `ansible/group_vars/hypervisors/ssh_hardening.yml`.
+In this repository the list is set in `ansible/group_vars/lab/ssh_hardening.yml`.
 
 ## How a change is applied safely
 
