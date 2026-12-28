@@ -14,7 +14,8 @@ key only.
 ## Role variables
 
 All four lists default to empty, so the role changes nothing until they are set. In this repository they are set in
-`ansible/group_vars/hypervisors/users.yml`.
+`ansible/group_vars/lab/users.yml` (shared by all lab machines) and `ansible/group_vars/hypervisors/users.yml` (physical
+hosts only); see [Inventory](../../README.md#inventory).
 
 ### `users_groups`
 

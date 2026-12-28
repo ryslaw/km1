@@ -26,20 +26,37 @@ ansible-galaxy collection install -r ansible/requirements.yml
 | Group | Hosts | Connection |
 |---|---|---|
 | `hypervisors` | `ubuntu1` (192.168.100.201), `ubuntu2` (192.168.100.202) | SSH |
+| `lab_vms` | none yet, the [lab VMs](../terraform/lab/README.md#the-vms) join in [#94](https://github.com/ryslaw/km1/issues/94) | SSH |
+| `lab` | parent group of `hypervisors` and `lab_vms` | SSH |
 | `local` | `localhost` | local |
 
 `ansible/inventory.yml` only says which host belongs to which group. How to reach each host lives in
 `ansible/host_vars/` (`ansible_host`, `ansible_connection`). Settings shared by all hosts live in
 `ansible/group_vars/all.yml` (`ansible_python_interpreter`). Settings for one group live in a directory named
-after the group, for example `ansible/group_vars/hypervisors/`: `connection.yml` holds the SSH account and key,
-`users.yml` holds the accounts and sudo rules, `ssh_hardening.yml` holds the SSH login policy, and
-`hypervisor.yml` holds the size of the VM storage and the expected members of the `libvirt` group. Check the merged
-result with:
+after the group:
+
+- `ansible/group_vars/lab/` holds what every lab machine gets: the SSH account and key (`connection.yml`), the SSH login
+  policy (`ssh_hardening.yml`), and the common role groups, accounts and sudo rules (`users.yml`).
+- `ansible/group_vars/hypervisors/` holds what only the physical hosts get: the `svc-terraform` account and the group
+  membership of `ryslaw` (`users.yml`), the size of the VM storage and the expected members of the `libvirt` group
+  (`hypervisor.yml`), and the network settings of the bridge (`host_bridge.yml`).
+
+**Lists are not merged between groups.** When a parent and a child group set the same variable, the value of the child
+replaces the whole value of the parent. The account list is therefore built from two lists with different names:
+`lab_users_accounts` (common) and `hypervisors_users_accounts` (physical hosts only). `users_accounts`, the list the
+`users` role reads, joins them in `ansible/group_vars/hypervisors/users.yml`. Do not set `users_accounts` to a plain
+list there: the common accounts would silently drop out of it.
+
+Check the result with:
 
 ```
 ansible-inventory --graph
 ansible-inventory --host ubuntu1
+ansible ubuntu1 -m ansible.builtin.debug -a var=users_accounts
 ```
+
+`ansible-inventory` prints variables without rendering templates, so it shows `users_accounts` as an expression. The
+`debug` command shows the list the role gets.
 
 ## Network addresses
 
@@ -74,7 +91,7 @@ hand-edited file differs from the role's template.
 ## Reaching the physical hosts
 
 `ubuntu1` is the control node. Ansible connects to the `hypervisors` group as the technical account `svc-ansible`,
-with its own key `~/.ssh/km1-svc-ansible` (set in `ansible/group_vars/hypervisors/connection.yml`). The key has no
+with its own key `~/.ssh/km1-svc-ansible` (set in `ansible/group_vars/lab/connection.yml`). The key has no
 passphrase, because automation cannot type one, and `svc-ansible` has passwordless sudo. A normal run therefore
 needs neither an SSH agent nor `-K`. Host key checking stays on: before the first connection, verify each host's
 key fingerprint out-of-band and accept it with a manual `ssh`.
@@ -94,9 +111,10 @@ account `ryslaw` is used only for the bootstrap run (see below).
 `ansible/hypervisors.yml` applies the `users` role, then the `ssh_hardening` role (see
 [SSH policy on the physical hosts](#ssh-policy-on-the-physical-hosts)), then the `hypervisor` role (see
 [KVM hypervisors on the physical hosts](#kvm-hypervisors-on-the-physical-hosts)), to the `hypervisors` group. The `users`
-role reads four lists from `ansible/group_vars/hypervisors/users.yml`: role groups (`users_groups`), accounts
-with their SSH public keys (`users_accounts`), sudo rules (`users_sudoers`), and extra groups for accounts it
-does not manage (`users_group_memberships`). The fields of each list are described in the
+role reads four lists: role groups (`users_groups`), accounts with their SSH public keys (`users_accounts`), sudo rules
+(`users_sudoers`), and extra groups for accounts it does not manage (`users_group_memberships`). A new account goes to
+`lab_users_accounts` in `ansible/group_vars/lab/users.yml`, or to `hypervisors_users_accounts` in
+`ansible/group_vars/hypervisors/users.yml` when only the physical hosts need it. The fields of each list are described in the
 [users role README](roles/users/README.md#role-variables). Who gets which right, and why, is recorded in
 [docs/access-model.md](../docs/access-model.md).
 
@@ -148,7 +166,7 @@ The `ssh_hardening` role sets the SSH login policy on both hosts:
 
 - logins with an SSH key only: no passwords, no keyboard-interactive,
 - no `root` login, not even with a key,
-- only members of `km1-ssh-users` may log in (`ansible/group_vars/hypervisors/ssh_hardening.yml`).
+- only members of `km1-ssh-users` may log in (`ansible/group_vars/lab/ssh_hardening.yml`).
 
 What the role writes and how it applies a change safely is described in the
 [ssh_hardening role README](roles/ssh_hardening/README.md). Who is in `km1-ssh-users` and why is recorded in
@@ -244,8 +262,8 @@ on each install and upgrade, so a new admin makes the next run stop with a messa
 missing members. Decide whether the account should manage VMs: remove it with `sudo gpasswd -d <user> libvirt`, or
 add it to `hypervisor_libvirt_members` and record it in `docs/access-model.md` in the same pull request.
 
-**Giving a managed account `libvirt`.** For an account from `users_accounts` (today only `svc-terraform`), add
-`libvirt` to its `groups` and add the account to `hypervisor_libvirt_members`, in the same change. The `users` role
+**Giving a managed account `libvirt`.** For an account from `hypervisors_users_accounts` (today only `svc-terraform`),
+add `libvirt` to its `groups` and add the account to `hypervisor_libvirt_members`, in the same change. The `users` role
 sets the membership, and the `hypervisor` role checks it. Record the reason in `docs/access-model.md`.
 
 ## Network bridge on the physical hosts

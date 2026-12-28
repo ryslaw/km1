@@ -3,6 +3,14 @@ hypervisors:
     ubuntu1:
     ubuntu2:
 
+lab_vms:
+  hosts:
+
 local:
   hosts:
     localhost:
+
+lab:
+  children:
+    hypervisors:
+    lab_vms:
