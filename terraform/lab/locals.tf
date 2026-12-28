@@ -8,6 +8,23 @@ locals {
   image_release     = "20261213"
   image_volume_name = "ubuntu-24.04-${local.image_release}.qcow2"
 
+  ubuntu1_vms = {
+    k3s-server-1 = {
+      vcpu       = 2
+      memory_gib = 4
+      disk_gib   = 30
+      address    = "192.168.100.221"
+      mac        = "52:54:00:64:00:dd"
+    },
+    k3s-agent-1 = {
+      vcpu       = 2
+      memory_gib = 7
+      disk_gib   = 50
+      address    = "192.168.100.222"
+      mac        = "52:54:00:64:00:de"
+    }
+  }
+
   ubuntu2_vms = {
     k3s-agent-2 = {
       vcpu       = 2
