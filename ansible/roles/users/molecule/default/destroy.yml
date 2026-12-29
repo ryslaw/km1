@@ -1,0 +1,9 @@
+---
+- name: Remove the test container
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Remove the container
+      containers.podman.podman_container:
+        name: km1-users
+        state: absent

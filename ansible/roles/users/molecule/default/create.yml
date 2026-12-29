@@ -1,0 +1,11 @@
+---
+- name: Create the test container
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Start the container
+      containers.podman.podman_container:
+        name: km1-users
+        image: docker.io/library/ubuntu:24.04
+        command: sleep infinity
+        state: started
