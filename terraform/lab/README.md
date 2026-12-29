@@ -141,14 +141,21 @@ the VM runs on; leave with `Ctrl+]`):
 until virsh -c "$U" console k3s-agent-2; do sleep 1; done
 ```
 
-Then log in and compare the ED25519 fingerprint before accepting it:
+Write down the ED25519 fingerprint (`SHA256:...`) of each VM, then log in:
 
 ```
 ssh -i ~/.ssh/km1-svc-ansible svc-ansible@192.168.100.223
 ```
 
+At the question `(yes/no/[fingerprint])` paste the fingerprint from the console instead of typing `yes`: `ssh` compares
+it and connects only if it matches. Do not turn host key checking off. The console is reached through the host, so it
+confirms the key by a different way than the connection that is being checked.
+
 On the VM, `cloud-init status --long` must report `status: done` and no errors. The console is for watching only: no
 account has a password to log in with.
+
+A new VM has only the `svc-ansible` account. Run `ansible/lab-vms.yml` to add the other accounts and the SSH policy (see
+[Accounts and SSH policy on the lab VMs](../../ansible/README.md#accounts-and-ssh-policy-on-the-lab-vms)).
 
 ## Rebuilding a VM
 
@@ -166,8 +173,29 @@ terraform apply \
 disk, to be replaced, and nothing else on the hosts. Both options are needed: without the second one the new VM starts
 with the old cloud-init data, and without the first one it keeps the old disk, where cloud-init has already run.
 
-The rebuilt VM has new host keys: run `ssh-keygen -R 192.168.100.223`, then log in as described above. Start watching
-the console only after confirming the plan, or it attaches to the old VM.
+The rebuilt VM has new host keys, so `ssh` refuses to connect with `REMOTE HOST IDENTIFICATION HAS CHANGED`. This is
+expected only right after a rebuild. Run `ssh-keygen -R 192.168.100.223`, then log in as described in
+[First login to a VM](#first-login-to-a-vm) and run the playbook. Start watching the console only after confirming the
+plan, or it attaches to the old VM.
+
+## Recreating the whole lab
+
+This destroys all VMs **with all their data**, and the base image on both hosts, and creates them again. The image file
+on the control node stays and is uploaded again. `terraform plan` must report `No changes` before you start.
+
+1. Remove `prevent_destroy = true` from `terraform/modules/libvirt-host/main.tf`. Without this, Terraform refuses with
+   `Instance cannot be destroyed`.
+2. Run `terraform destroy`. With three VMs the plan must show `14 to destroy`: the base image on each of the two hosts
+   and four resources per VM.
+3. Put the protection back before creating anything: `git restore terraform/modules/libvirt-host/main.tf` (from the repo
+   root). Never commit its removal.
+4. Start watching the console of every VM, then run `terraform apply` (`14 to add`).
+5. Remove the old host keys and log in to every VM as described in [First login to a VM](#first-login-to-a-vm):
+   ```
+   for ip in 221 222 223; do ssh-keygen -R 192.168.100.$ip; done
+   ```
+6. From the repo root, run `ansible-playbook ansible/lab-vms.yml` twice. The second run must report `changed=0`.
+7. `terraform plan` must report `No changes`.
 
 ## Changing the image release
 
