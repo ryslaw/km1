@@ -26,7 +26,7 @@ ansible-galaxy collection install -r ansible/requirements.yml
 | Group | Hosts | Connection |
 |---|---|---|
 | `hypervisors` | `ubuntu1` (192.168.100.201), `ubuntu2` (192.168.100.202) | SSH |
-| `lab_vms` | none yet, the [lab VMs](../terraform/lab/README.md#the-vms) join in [#94](https://github.com/ryslaw/km1/issues/94) | SSH |
+| `lab_vms` | `k3s-server-1` (192.168.100.221), `k3s-agent-1` (192.168.100.222), `k3s-agent-2` (192.168.100.223), created by [Terraform](../terraform/lab/README.md#the-vms) | SSH |
 | `lab` | parent group of `hypervisors` and `lab_vms` | SSH |
 | `local` | `localhost` | local |
 
@@ -40,12 +40,15 @@ after the group:
 - `ansible/group_vars/hypervisors/` holds what only the physical hosts get: the `svc-terraform` account and the group
   membership of `ryslaw` (`users.yml`), the size of the VM storage and the expected members of the `libvirt` group
   (`hypervisor.yml`), and the network settings of the bridge (`host_bridge.yml`).
+- `ansible/group_vars/lab_vms/` holds what only the VMs get. Today it only passes the common account list to the `users`
+  role (`users.yml`).
 
 **Lists are not merged between groups.** When a parent and a child group set the same variable, the value of the child
 replaces the whole value of the parent. The account list is therefore built from two lists with different names:
 `lab_users_accounts` (common) and `hypervisors_users_accounts` (physical hosts only). `users_accounts`, the list the
-`users` role reads, joins them in `ansible/group_vars/hypervisors/users.yml`. Do not set `users_accounts` to a plain
-list there: the common accounts would silently drop out of it.
+`users` role reads, joins them in `ansible/group_vars/hypervisors/users.yml`. The VMs have no accounts of their own, so
+`ansible/group_vars/lab_vms/users.yml` sets `users_accounts` to `lab_users_accounts` alone. Do not set `users_accounts`
+to a plain list in either file: the common accounts would silently drop out of it.
 
 Check the result with:
 
@@ -230,6 +233,44 @@ Give each workstation its own key, with a comment naming it (`ryslaw@<workstatio
 workstation can be revoked. The keys of `ryslaw` are not managed by Ansible: when a workstation is retired,
 remove its line from `authorized_keys` on both hosts by hand. Without a working workstation, add the key from
 the host's console.
+
+## Accounts and SSH policy on the lab VMs
+
+`ansible/lab-vms.yml` applies the `users` role and then the `ssh_hardening` role to the `lab_vms` group. The VMs get the
+same common accounts, sudo rules and SSH policy as the physical hosts, from `ansible/group_vars/lab/`. `svc-terraform`
+and `ryslaw` have no account there. The VMs have to exist first, with verified host keys in `known_hosts` (see
+[First login](../terraform/lab/README.md#first-login-to-a-vm)).
+
+```
+ansible-playbook ansible/lab-vms.yml
+```
+
+Running it again should report `changed=0` on all three VMs. No bootstrap run is needed: cloud-init creates
+`svc-ansible` with its key and passwordless sudo on the first boot.
+
+**The order of the roles matters.** On a new VM `svc-ansible` is the only account and is not yet in `km1-ssh-users`. The
+`users` role adds it to the group; only then may `ssh_hardening` limit logins to that group. If the account were still
+missing from the group, `ssh_hardening` would stop before changing sshd.
+
+**`--check` on a new VM** stops with `Group km1-ssh-users does not exist` at `svc-ansible`, for the reason described in
+[Managing accounts](#managing-accounts-and-sudo-rules-on-the-physical-hosts) (`--check` on a new host). The real run
+passes.
+
+**Rolling out a change.** Start with one VM and keep a second SSH session open on it until a new login works:
+
+```
+ansible-playbook -l k3s-agent-2 ansible/lab-vms.yml
+ssh -i ~/.ssh/km1-svc-ansible svc-ansible@192.168.100.223 id
+```
+
+If no session is left, the console does not help, because no account on a VM has a password. The way back is to
+[rebuild the VM](../terraform/lab/README.md#rebuilding-a-vm), which deletes its data, and run the playbook again.
+
+Check the policy on all VMs at once:
+
+```
+ansible lab_vms -b -m ansible.builtin.shell -a 'sshd -T | grep -Ei "^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|pubkeyauthentication|allowgroups) "'
+```
 
 ## KVM hypervisors on the physical hosts
 

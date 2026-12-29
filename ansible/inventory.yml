@@ -5,6 +5,9 @@ hypervisors:
 
 lab_vms:
   hosts:
+    k3s-server-1:
+    k3s-agent-1:
+    k3s-agent-2:
 
 local:
   hosts:
