@@ -1,0 +1,8 @@
+---
+- name: Configure lab virtual machines
+  hosts: lab_vms
+  connection: ssh
+  gather_facts: false
+  roles:
+    - users
+    - ssh_hardening
