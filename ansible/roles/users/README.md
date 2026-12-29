@@ -15,7 +15,7 @@ key only.
 
 All four lists default to empty, so the role changes nothing until they are set. In this repository they are set in
 `ansible/group_vars/lab/users.yml` (shared by all lab machines) and `ansible/group_vars/hypervisors/users.yml` (physical
-hosts only); see [Inventory](../../README.md#inventory).
+hosts only), and passed to the VMs in `ansible/group_vars/lab_vms/users.yml`; see [Inventory](../../README.md#inventory).
 
 ### `users_groups`
 
@@ -127,7 +127,7 @@ None.
 ## Example playbook
 
 `ansible/hypervisors.yml` applies the role to the `hypervisors` group, followed by the `ssh_hardening` role,
-which relies on the group memberships set here:
+which relies on the group memberships set here. `ansible/lab-vms.yml` does the same for the `lab_vms` group:
 
 ```yaml
 - name: Configure Hypervisor machines
@@ -140,4 +140,5 @@ which relies on the group memberships set here:
 ```
 
 How to run it, including the bootstrap run, is described in
-[Managing accounts and sudo rules on the physical hosts](../../README.md#managing-accounts-and-sudo-rules-on-the-physical-hosts).
+[Managing accounts and sudo rules on the physical hosts](../../README.md#managing-accounts-and-sudo-rules-on-the-physical-hosts)
+and, for the VMs, in [Accounts and SSH policy on the lab VMs](../../README.md#accounts-and-ssh-policy-on-the-lab-vms).

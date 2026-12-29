@@ -42,7 +42,7 @@ the first name followed by the last name. Each identity has the same name on eve
 
 | Account       | Used by | Purpose |
 |---------------|---------|---------|
-| `svc-ansible` | Ansible on the control node (ubuntu1) | Runs all playbooks against the physical hosts, where it is created and repaired by the bootstrap run as `ryslaw`. On the lab VMs cloud-init creates it on the first boot, with passwordless sudo, as the only account that can log in ([VM list](../terraform/lab/README.md#the-vms)) |
+| `svc-ansible` | Ansible on the control node (ubuntu1) | Runs all playbooks against the physical hosts and the lab VMs. On the physical hosts it is created and repaired by the bootstrap run as `ryslaw`. On the VMs cloud-init creates it on the first boot, and Ansible manages it from then on |
 | `svc-terraform` | Terraform on the control node (ubuntu1) | Creates and removes the lab VMs on both hosts through libvirt over `qemu+ssh` ([#50](https://github.com/ryslaw/km1/issues/50)). Exists on the physical hosts only, not on the VMs |
 
 ## Access matrix
@@ -102,6 +102,31 @@ What each right is for:
 - Every local account can open a read-only connection to libvirt (`virsh -r`). It shows the configuration of every
   libvirt object, but changes nothing (see F10).
 
+### Lab VMs (k3s-server-1, k3s-agent-1, k3s-agent-2)
+
+Managed by the same roles as the physical hosts, through `ansible/lab-vms.yml` (see
+[Accounts and SSH policy on the lab VMs](../ansible/README.md#accounts-and-ssh-policy-on-the-lab-vms)). The groups,
+accounts, sudo rules and SSH policy come from `ansible/group_vars/lab/`, so the rights below mean the same as on the
+physical hosts.
+
+| Identity      | Login        | Groups                   | sudo |
+|---------------|--------------|--------------------------|------|
+| `kkrawczyk`   | SSH key only | `km1-operators`, `km1-ssh-users` | through `%km1-operators`: `/usr/bin/systemctl restart systemd-timesyncd` as root, without a password |
+| `akrawczyk`   | SSH key only | `km1-auditors`, `adm`, `km1-ssh-users` | none |
+| `svc-ansible` | SSH key only | `km1-ssh-users`          | every command as any user, without a password (see F4) |
+| `root`        | none (SSH refused) | — | — |
+
+What differs from the physical hosts:
+
+- `svc-terraform` and `ryslaw` have no account on the VMs. Terraform manages a VM from its host, not from inside.
+- No account has a password, so nobody can log in on the console. A VM that nobody can reach over SSH is rebuilt, not
+  repaired.
+- `svc-ansible` gets the same sudo right from two files in `/etc/sudoers.d/`: `90-cloud-init-users`, written by
+  cloud-init on the first boot, and `svc-ansible`, written by the `users` role. Ansible does not manage the first one, so
+  removing or narrowing the rule in `users_sudoers` alone does not take the right away on a VM.
+- Whoever controls a physical host also controls the VMs on it, because it can read and change their disks. This
+  includes the members of `libvirt` (F9, F11).
+
 ## Secrets
 
 Where the secret of each identity lives. Public keys are committed in `ansible/group_vars/lab/users.yml`, and
@@ -132,7 +157,7 @@ read-only deploy key `km1-argocd` (Argo CD's access to this repository) and the 
 | F1 | `ryslaw` is in the `docker` group on ubuntu1 | Root-equivalent: anyone with this account can start a privileged container without a password | Resolved 2026-12-11 ([#60](https://github.com/ryslaw/km1/issues/60)): k3d and Docker removed from ubuntu1, the `docker` group deleted |
 | F2 | `ryslaw` is in the `lxd` group on both hosts, but LXD is not installed | None today. It becomes root-equivalent if LXD is installed again | Resolved 2026-12-11 ([#60](https://github.com/ryslaw/km1/issues/60)): membership removed on both hosts |
 | F3 | The private keys of all personas, of `svc-ansible`, and of `svc-terraform` are in the home directory of `ryslaw` on ubuntu1 | Whoever controls `ryslaw` on ubuntu1 can act as every other identity | Accepted in the lab: the personas are fictional. The `svc-ansible` key moves to AWX in phase 12 |
-| F4 | `svc-ansible` can run every command as root without a password | Root-equivalent: whoever holds its private key controls both hosts | Accepted: the usual compromise for a configuration management account. Mitigated by key-only login, a locked password, and a private key that never leaves the control node (see F3). Revisit with AWX in phase 12 |
+| F4 | `svc-ansible` can run every command as root without a password | Root-equivalent: whoever holds its private key controls both hosts and all lab VMs | Accepted: the usual compromise for a configuration management account. Mitigated by key-only login, a locked password, and a private key that never leaves the control node (see F3). Revisit with AWX in phase 12 |
 | F5 | A refused `sudo -n` attempt leaves no trace in `auth.log` | The auditor sees every command run through sudo, but not every refused attempt | Accepted for now. Revisit with central logging in phase 15 |
 | F6 | An account or sudo rule whose entry is deleted from the list stays on the hosts | Orphaned access: a person who left keeps their login and rights, and nothing in the repo shows it | Accepted: revoking is an explicit step (`state: absent`, run, then delete the entry), documented in the role defaults and the README. Revisit if the role gets a mode that removes everything not listed |
 | F7 | The SSH keys of `ryslaw` are not managed by Ansible | The key of a retired or lost workstation keeps working until someone removes it by hand, and nothing in the repo shows it | Accepted: `ryslaw` is the bootstrap and break-glass admin, and its keys must not depend on Ansible working. Review `~/.ssh/authorized_keys` of `ryslaw` on both hosts when a workstation is retired. Revisit when the planned admin persona `dnorek` exists |
@@ -143,7 +168,8 @@ read-only deploy key `km1-argocd` (Argo CD's access to this repository) and the 
 
 ## Verification
 
-Run these from the control node (ubuntu1) after a playbook run. Replace the host as needed.
+Run these from the control node (ubuntu1) after a playbook run. Replace the host as needed. The tests that log in as
+`ryslaw` do not work on the lab VMs; see [Lab VMs](#lab-vms) for their replacement.
 
 ```sh
 # Accounts, groups, and locked passwords
@@ -181,6 +207,20 @@ ssh -t ryslaw@192.168.100.201 'getent passwd olduser; getent group olduser; ls -
 
 A refused `sudo -n` attempt is not logged (F5), so the negative tests rely on `sudo -l -U` and on the exit
 codes, not on the log.
+
+### Lab VMs
+
+The login tests of the personas and of `svc-ansible` above work on the VMs with the address changed. `ryslaw` has no
+account there, so the checks that need root run through Ansible, on all VMs at once:
+
+```sh
+# Locked passwords (L), one sudo rule for the operator, none for the auditor
+ansible lab_vms -b -m ansible.builtin.shell -a 'passwd -S kkrawczyk; passwd -S akrawczyk; passwd -S svc-ansible'
+ansible lab_vms -b -m ansible.builtin.shell -a 'sudo -l -U kkrawczyk; sudo -l -U akrawczyk'
+
+# The running sshd has reloaded since the change
+ansible lab_vms -b -m ansible.builtin.shell -a 'journalctl -u ssh --since "-10 min" | grep -i sighup'
+```
 
 ### SSH policy
 

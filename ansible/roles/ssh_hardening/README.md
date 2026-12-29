@@ -94,4 +94,5 @@ them and runs first.
 
 `users` runs first, so the group memberships exist before `AllowGroups` takes effect. How to roll out and
 verify a change is described in
-[SSH policy on the physical hosts](../../README.md#ssh-policy-on-the-physical-hosts).
+[SSH policy on the physical hosts](../../README.md#ssh-policy-on-the-physical-hosts) and
+[Accounts and SSH policy on the lab VMs](../../README.md#accounts-and-ssh-policy-on-the-lab-vms).
