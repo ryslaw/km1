@@ -395,6 +395,15 @@ molecule destroy                  # remove the container
 |---|---|
 | [`users`](roles/users/README.md#testing) | converge and idempotence |
 
+CI runs the same command on every pull request, in the `molecule` job, separate from `ansible-lint`. The linter only
+checks how the code is written; Molecule also catches a role that fails or is not idempotent. To add a role with a
+scenario to CI, add its name to the `role` list of the job in [`ci.yml`](../.github/workflows/ci.yml). After the merge,
+also add the new check (`molecule (<role>)`) to the required status checks of `main`, because a new job does not block
+merging by itself.
+
+The job runs on `ubuntu-24.04`, not `ubuntu-latest`, so it uses the same Ubuntu release and Podman version as `ubuntu1`.
+Change it together with the release of the hosts.
+
 How the tests are set up:
 
 - **Rootless Podman, not Docker.** Docker on a host with VMs breaks their network, see

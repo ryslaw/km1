@@ -40,6 +40,7 @@ CI runs on every pull request to `main` and on every push to `main`
 | `lint` | `ruff check .` and `ruff format --check .` |
 | `test` | `pytest` for each of the four services (matrix job, after `lint`) |
 | `ansible` | installs the pinned tools and collections, then `ansible-lint ansible/` (includes a syntax check of every playbook) |
+| `molecule` | `molecule test` for each role listed in the job's matrix, today `users` ([what it covers](../ansible/README.md#testing-the-roles)) |
 | `shellcheck` | ShellCheck on every tracked `*.sh` file |
 | `images` | builds the Docker image of each of the four services (matrix job, after `test`) |
 

@@ -137,3 +137,33 @@ jobs:
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  molecule:
+    strategy:
+      fail-fast: false
+      matrix:
+        role:
+          - users
+
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: ansible/requirements.txt
+
+      - name: Install ansible requirements
+        run: pip install -r ansible/requirements.txt
+
+      - name: Install required Ansible collections
+        run: ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: Display Podman version
+        run: podman --version
+
+      - name: Run Molecule test
+        run: molecule test
+        working-directory: "ansible/roles/${{ matrix.role }}"
