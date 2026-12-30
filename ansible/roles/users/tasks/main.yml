@@ -5,7 +5,6 @@
     state: present
   loop: "{{ users_groups }}"
   become: true
-  changed_when: true
 
 - name: Check if unmanaged users exist
   ansible.builtin.getent:
