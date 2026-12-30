@@ -1,0 +1,16 @@
+---
+- name: Create the test container
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Build the container image
+      containers.podman.podman_image:
+        name: localhost/km1-molecule
+        path: "{{ playbook_dir }}"
+
+    - name: Start the container
+      containers.podman.podman_container:
+        name: km1-users
+        image: localhost/km1-molecule
+        command: sleep infinity
+        state: started

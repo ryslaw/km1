@@ -1,0 +1,21 @@
+---
+- name: Converge
+  hosts: molecule
+  gather_facts: false
+  vars:
+    users_groups:
+      - test-operators
+    users_accounts:
+      - name: jdoe
+        groups: ["test-operators"]
+        ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC/I4L55xSDFHxnIbamtzuYspSROm4Urqa3jx0dXzIIL molecule-test"
+    users_sudoers:
+      - name: test-operators
+        principal: "%test-operators"
+        commands:
+          - /usr/bin/id
+        nopasswd: true
+  tasks:
+    - name: Apply the users role
+      ansible.builtin.include_role:
+        name: users

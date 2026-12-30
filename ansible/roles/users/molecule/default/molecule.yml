@@ -1,0 +1,19 @@
+---
+prerun: false
+
+ansible:
+  cfg:
+    defaults:
+      roles_path: ${MOLECULE_PROJECT_DIRECTORY}/..
+  executor:
+    args:
+      ansible_playbook:
+        - --inventory=inventory/
+
+scenario:
+  test_sequence:
+    - destroy
+    - create
+    - converge
+    - idempotence
+    - destroy
