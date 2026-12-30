@@ -139,6 +139,12 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   molecule:
+    strategy:
+      fail-fast: false
+      matrix:
+        role:
+          - users
+
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -160,4 +166,4 @@ jobs:
 
       - name: Run Molecule test
         run: molecule test
-        working-directory: ansible/roles/users
+        working-directory: "ansible/roles/${{ matrix.role }}"
