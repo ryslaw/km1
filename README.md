@@ -12,7 +12,8 @@ Every change is tracked as an [issue](https://github.com/ryslaw/km1/issues?q=is%
 ## What this project demonstrates
 
 - **Continuous Integration** — every pull request runs ruff, pytest across a four-service matrix, ansible-lint,
-  ShellCheck and the container image builds; images are pushed to GHCR from `main` only, tagged with the commit SHA.
+  Molecule role tests, ShellCheck and the container image builds; images are pushed to GHCR from `main` only, tagged
+  with the commit SHA.
 - **GitOps** — Argo CD syncs `k8s/` from `main`; deploying a new version means changing an image tag in a pull
   request, with no `kubectl` command.
 - **Kubernetes** — the stack on a local k3d cluster with Traefik Ingress, liveness and readiness probes, and chaos
@@ -52,7 +53,7 @@ The endpoints of each service (`/health`, `/livez`, `/metrics`, `/chaos/*`) are 
 
 ```mermaid
 flowchart LR
-  pr["Issue → branch → pull request"] --> ci["GitHub Actions<br/>ruff · pytest · ansible-lint · ShellCheck · image build"]
+  pr["Issue → branch → pull request"] --> ci["GitHub Actions<br/>ruff · pytest · ansible-lint · Molecule · ShellCheck · image build"]
   ci -->|squash merge| main[main]
   main -->|"images tagged with the commit SHA"| ghcr[(GHCR)]
   main -->|"Argo CD watches k8s/"| argo[Argo CD]
