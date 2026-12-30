@@ -120,6 +120,19 @@ the removal of keys that are not listed.
 On a host where a role group does not exist yet, a check run still stops at the first task that needs the group,
 because check mode does not create the group either.
 
+## Testing
+
+```
+cd ansible/roles/users
+molecule test
+```
+
+The `default` scenario applies the role to an Ubuntu 24.04 container with one group, one account with an SSH key, and
+one sudo rule, and checks that a second run changes nothing. The accounts and the key exist only in the test
+(`molecule/default/converge.yml`). The container name must match the host name in `molecule/default/inventory/hosts.yml`,
+because Ansible finds the container by that name. Setup and daily use are described in
+[Testing the roles](../../README.md#testing-the-roles).
+
 ## Dependencies
 
 None.

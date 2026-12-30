@@ -19,7 +19,10 @@ ansible-galaxy collection install -r ansible/requirements.yml
 ```
 
 `--prompt` makes the shell show `(km1-ansible)` instead of `(.venv)`, so it is obvious which environment is active.
-`ansible-lint --version` should report the versions pinned in `ansible/requirements.txt`.
+`ansible-lint --version` and `molecule --version` should report the versions pinned in `ansible/requirements.txt`.
+
+The role tests also need Podman, installed from the Ubuntu packages (`sudo apt-get install podman`); see
+[Testing the roles](#testing-the-roles).
 
 ## Inventory
 
@@ -332,6 +335,9 @@ sudo iptables -S FORWARD | head -1     # -P FORWARD ACCEPT
 lsmod | grep br_netfilter              # no output
 ```
 
+Rootless Podman, which runs the [role tests](#testing-the-roles) on `ubuntu1`, does not have this problem: without root
+it cannot load kernel modules or change the host's iptables rules. Do not run Podman with `sudo` on these hosts.
+
 ## Running the Compose stack with Ansible
 
 As an alternative to the manual steps in [Running locally](../services/README.md#running-locally), `ansible/playbook.yml` automates the
@@ -361,3 +367,43 @@ monitoring YAML. The same command runs in CI, and it includes a syntax check of 
   of files inside `ansible/.venv`.
 - `offline: true` — `ansible-lint` does not install anything itself; collections come only from the pinned
   `ansible-galaxy collection install` step. (Its working directory `.ansible/` is git-ignored.)
+
+## Testing the roles
+
+[Molecule](https://docs.ansible.com/projects/molecule/) runs a role in a throwaway container, so a change can be tried
+without touching a real host. Unlike the other commands, `molecule` runs from the directory of the role, with the
+virtual environment active:
+
+```
+cd ansible/roles/users
+molecule test
+```
+
+`molecule test` builds the image, starts a container, applies the role, applies it again and fails if the second run
+changes anything (idempotence), then removes the container. Check the exit code, not the summary table: the table says
+`Successful` for the idempotence step even when it failed.
+
+While working on a role, keep the container between runs:
+
+```
+molecule converge                 # start the container if needed and apply the role
+podman exec -it km1-users bash    # look around
+molecule destroy                  # remove the container
+```
+
+| Role | Covered today |
+|---|---|
+| [`users`](roles/users/README.md#testing) | converge and idempotence |
+
+How the tests are set up:
+
+- **Rootless Podman, not Docker.** Docker on a host with VMs breaks their network, see
+  [Network bridge on the physical hosts](#network-bridge-on-the-physical-hosts).
+- **No Molecule driver plugin.** A scenario is plain Ansible: `create.yml` and `destroy.yml` manage the container with
+  the `containers.podman` collection, and a small inventory connects to it without SSH.
+- **`prerun: false`.** Without it, Molecule expects roles named as on Galaxy (`namespace.role`) and stops.
+- **`include_role` in `converge.yml`.** `ansible-lint` runs from the repo root and does not know the `roles_path` set in
+  `molecule.yml`, so it would not find a role listed under `roles:`.
+
+Molecule tests the roles, not the hosts. Real SSH logins stay a manual test, described in
+[docs/access-model.md](../docs/access-model.md#verification).
