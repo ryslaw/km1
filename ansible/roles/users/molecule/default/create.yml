@@ -3,9 +3,14 @@
   hosts: localhost
   gather_facts: false
   tasks:
+    - name: Build the container image
+      containers.podman.podman_image:
+        name: localhost/km1-molecule
+        path: "{{ playbook_dir }}"
+
     - name: Start the container
       containers.podman.podman_container:
         name: km1-users
-        image: docker.io/library/ubuntu:24.04
+        image: localhost/km1-molecule
         command: sleep infinity
         state: started
