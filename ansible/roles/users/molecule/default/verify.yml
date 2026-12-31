@@ -7,7 +7,54 @@
       ansible.builtin.getent:
         database: group
 
-    - name: Verify groups
+    - name: Verify group membership
+      ansible.builtin.assert:
+        that: "'jdoe' in ansible_facts.getent_group['test-operators'][2].split(',')"
+
+    - name: Get SSH keys
+      ansible.builtin.slurp:
+        src: /home/jdoe/.ssh/authorized_keys
+      register: users_keys
+
+    - name: Verify SSH key
       ansible.builtin.assert:
         that:
-          - "'jdoe' in ansible_facts.getent_group['test-operators'][2].split(',')"
+          - "(users_keys.content | b64decode).splitlines() | length == 1"
+          - "(users_keys.content | b64decode).splitlines()[0].endswith(' molecule-test')"
+
+    - name: Get accounts
+      ansible.builtin.getent:
+        database: passwd
+        key: jdoe
+
+    - name: Verify shell
+      ansible.builtin.assert:
+        that: "ansible_facts.getent_passwd.jdoe[5] == '/bin/bash'"
+
+    - name: Get sudo rule file
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/test-operators
+      register: users_sudo_rule
+
+    - name: Verify sudo rule file
+      ansible.builtin.assert:
+        that:
+          - "users_sudo_rule.stat.mode == '0440'"
+          - "users_sudo_rule.stat.pw_name == 'root'"
+
+    - name: Run allowed command with sudo
+      ansible.builtin.command:
+        cmd: runuser -u jdoe -- sudo -n /usr/bin/id -u
+      register: users_allowed_command
+      changed_when: false
+
+    - name: Verify allowed command runs as root
+      ansible.builtin.assert:
+        that: users_allowed_command.stdout == "0"
+
+    - name: Verify forbidden command is refused
+      ansible.builtin.command:
+        cmd: runuser -u jdoe -- sudo -n /usr/bin/whoami
+      changed_when: false
+      register: users_forbidden_command
+      failed_when: users_forbidden_command.rc == 0
