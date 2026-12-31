@@ -1,0 +1,13 @@
+---
+- name: Verify
+  hosts: molecule
+  gather_facts: false
+  tasks:
+    - name: Get groups
+      ansible.builtin.getent:
+        database: group
+
+    - name: Verify groups
+      ansible.builtin.assert:
+        that:
+          - "'jdoe' in ansible_facts.getent_group['test-operators'][2].split(',')"
