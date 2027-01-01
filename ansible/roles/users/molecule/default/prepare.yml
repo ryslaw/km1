@@ -37,3 +37,12 @@
         owner: root
         group: root
         mode: "0644"
+
+    - name: Create test-extra group
+      ansible.builtin.group:
+        name: test-extra
+
+    - name: Create account not managed by the role
+      ansible.builtin.user:
+        name: localadmin
+        groups: ["test-extra"]

@@ -13,6 +13,8 @@
           - "'jdoe' in ansible_facts.getent_group['test-operators'][2].split(',')"
           - "'jsmith' in ansible_facts.getent_group['test-operators'][2].split(',')"
           - "'jsmith' not in ansible_facts.getent_group['test-leftover'][2].split(',')"
+          - "'localadmin' in ansible_facts.getent_group['test-operators'][2].split(',')"
+          - "'localadmin' in ansible_facts.getent_group['test-extra'][2].split(',')"
 
     - name: Get SSH keys of jdoe account
       ansible.builtin.slurp:

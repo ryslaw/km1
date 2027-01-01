@@ -22,6 +22,9 @@
         nopasswd: true
       - name: oldrule
         state: absent
+    users_group_memberships:
+      - name: localadmin
+        groups: ["test-operators"]
   tasks:
     - name: Apply the users role
       ansible.builtin.include_role:
