@@ -9,18 +9,32 @@
 
     - name: Verify group membership
       ansible.builtin.assert:
-        that: "'jdoe' in ansible_facts.getent_group['test-operators'][2].split(',')"
+        that:
+          - "'jdoe' in ansible_facts.getent_group['test-operators'][2].split(',')"
+          - "'jsmith' in ansible_facts.getent_group['test-operators'][2].split(',')"
+          - "'jsmith' not in ansible_facts.getent_group['test-leftover'][2].split(',')"
 
-    - name: Get SSH keys
+    - name: Get SSH keys of jdoe account
       ansible.builtin.slurp:
         src: /home/jdoe/.ssh/authorized_keys
-      register: users_keys
+      register: users_jdoe_keys
 
-    - name: Verify SSH key
+    - name: Verify SSH key of jdoe account
       ansible.builtin.assert:
         that:
-          - "(users_keys.content | b64decode).splitlines() | length == 1"
-          - "(users_keys.content | b64decode).splitlines()[0].endswith(' molecule-test')"
+          - "(users_jdoe_keys.content | b64decode).splitlines() | length == 1"
+          - "(users_jdoe_keys.content | b64decode).splitlines()[0].endswith(' molecule-test')"
+
+    - name: Get SSH keys of jsmith account
+      ansible.builtin.slurp:
+        src: /home/jsmith/.ssh/authorized_keys
+      register: users_jsmith_keys
+
+    - name: Verify SSH key of jsmith account
+      ansible.builtin.assert:
+        that:
+          - "(users_jsmith_keys.content | b64decode).splitlines() | length == 1"
+          - "(users_jsmith_keys.content | b64decode).splitlines()[0].endswith(' jsmith-test')"
 
     - name: Get accounts
       ansible.builtin.getent:
@@ -29,6 +43,15 @@
     - name: Verify shell of jdoe account
       ansible.builtin.assert:
         that: "ansible_facts.getent_passwd.jdoe[5] == '/bin/bash'"
+
+    - name: Get password entry of jsmith account
+      ansible.builtin.getent:
+        database: shadow
+        key: jsmith
+
+    - name: Verify locked password of jsmith account
+      ansible.builtin.assert:
+        that: ansible_facts.getent_shadow.jsmith[0].startswith('!')
 
     - name: Verify removed account
       ansible.builtin.assert:

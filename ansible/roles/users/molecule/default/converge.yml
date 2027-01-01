@@ -11,6 +11,9 @@
         ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC/I4L55xSDFHxnIbamtzuYspSROm4Urqa3jx0dXzIIL molecule-test"
       - name: olduser
         state: absent
+      - name: jsmith
+        groups: ["test-operators"]
+        ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINhIv59XBLWCLPuOtrwMom32+ISD3lWfyvSjhpqEc2b9 jsmith-test"
     users_sudoers:
       - name: test-operators
         principal: "%test-operators"

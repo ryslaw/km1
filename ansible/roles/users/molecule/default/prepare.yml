@@ -14,3 +14,26 @@
         owner: root
         group: root
         mode: "0440"
+
+    - name: Create test-leftover group
+      ansible.builtin.group:
+        name: test-leftover
+
+    - name: Create account to be corrected
+      ansible.builtin.user:
+        name: jsmith
+        groups: ["test-leftover"]
+        password: '$6$bYGn4NCRmJhJnyUO$hNwIR9myidXCZYlzV4sSq1bRxmivsqC9r9egnwEuBk4N5gN6Al5sx7BBQHtLXkI8C.aI/LmsrMNBP8cwJ59VL0'
+
+    - name: Add foreign SSH key to be removed
+      ansible.posix.authorized_key:
+        user: jsmith
+        key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL83JLyNDtwBH8fho7bybzPfa634HDLDz217Qjq8Cm4v foreign-test"
+
+    - name: Create sudo rule with wrong permissions
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/test-operators
+        content: "# to be replaced by the role\n"
+        owner: root
+        group: root
+        mode: "0644"
