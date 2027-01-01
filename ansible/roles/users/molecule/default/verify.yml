@@ -1,0 +1,106 @@
+---
+- name: Verify
+  hosts: molecule
+  gather_facts: false
+  tasks:
+    - name: Get groups
+      ansible.builtin.getent:
+        database: group
+
+    - name: Verify group membership
+      ansible.builtin.assert:
+        that:
+          - "'jdoe' in ansible_facts.getent_group['test-operators'][2].split(',')"
+          - "'jsmith' in ansible_facts.getent_group['test-operators'][2].split(',')"
+          - "'jsmith' not in ansible_facts.getent_group['test-leftover'][2].split(',')"
+          - "'localadmin' in ansible_facts.getent_group['test-operators'][2].split(',')"
+          - "'localadmin' in ansible_facts.getent_group['test-extra'][2].split(',')"
+
+    - name: Get SSH keys of jdoe account
+      ansible.builtin.slurp:
+        src: /home/jdoe/.ssh/authorized_keys
+      register: users_jdoe_keys
+
+    - name: Verify SSH key of jdoe account
+      ansible.builtin.assert:
+        that:
+          - "(users_jdoe_keys.content | b64decode).splitlines() | length == 1"
+          - "(users_jdoe_keys.content | b64decode).splitlines()[0].endswith(' molecule-test')"
+
+    - name: Get SSH keys of jsmith account
+      ansible.builtin.slurp:
+        src: /home/jsmith/.ssh/authorized_keys
+      register: users_jsmith_keys
+
+    - name: Verify SSH key of jsmith account
+      ansible.builtin.assert:
+        that:
+          - "(users_jsmith_keys.content | b64decode).splitlines() | length == 1"
+          - "(users_jsmith_keys.content | b64decode).splitlines()[0].endswith(' jsmith-test')"
+
+    - name: Get accounts
+      ansible.builtin.getent:
+        database: passwd
+
+    - name: Verify shell of jdoe account
+      ansible.builtin.assert:
+        that: "ansible_facts.getent_passwd.jdoe[5] == '/bin/bash'"
+
+    - name: Get password entry of jsmith account
+      ansible.builtin.getent:
+        database: shadow
+        key: jsmith
+
+    - name: Verify locked password of jsmith account
+      ansible.builtin.assert:
+        that: ansible_facts.getent_shadow.jsmith[0].startswith('!')
+
+    - name: Verify removed account
+      ansible.builtin.assert:
+        that: "'olduser' not in ansible_facts.getent_passwd"
+
+    - name: Get home directory of removed account
+      ansible.builtin.stat:
+        path: /home/olduser
+      register: users_removed_home
+
+    - name: Verify removed home directory
+      ansible.builtin.assert:
+        that: not users_removed_home.stat.exists
+
+    - name: Get removed sudo rule file
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/oldrule
+      register: users_removed_rule
+
+    - name: Verify removed sudo rule
+      ansible.builtin.assert:
+        that: not users_removed_rule.stat.exists
+
+    - name: Get sudo rule file
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/test-operators
+      register: users_sudo_rule
+
+    - name: Verify sudo rule file
+      ansible.builtin.assert:
+        that:
+          - "users_sudo_rule.stat.mode == '0440'"
+          - "users_sudo_rule.stat.pw_name == 'root'"
+
+    - name: Run allowed command with sudo
+      ansible.builtin.command:
+        cmd: runuser -u jdoe -- sudo -n /usr/bin/id -u
+      register: users_allowed_command
+      changed_when: false
+
+    - name: Verify allowed command runs as root
+      ansible.builtin.assert:
+        that: users_allowed_command.stdout == "0"
+
+    - name: Verify forbidden command is refused
+      ansible.builtin.command:
+        cmd: runuser -u jdoe -- sudo -n /usr/bin/whoami
+      changed_when: false
+      register: users_forbidden_command
+      failed_when: users_forbidden_command.rc == 0

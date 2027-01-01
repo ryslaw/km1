@@ -379,27 +379,28 @@ cd ansible/roles/users
 molecule test
 ```
 
-`molecule test` builds the image, starts a container, applies the role, applies it again and fails if the second run
-changes anything (idempotence), then removes the container. Check the exit code, not the summary table: the table says
-`Successful` for the idempotence step even when it failed.
+`molecule test` builds the image, starts a container, prepares its starting state, applies the role, applies it again and
+fails if the second run changes anything (idempotence), checks the result (verify), then removes the container. Check
+the exit code, not the summary table: the table says `Successful` for the idempotence step even when it failed.
 
 While working on a role, keep the container between runs:
 
 ```
 molecule converge                 # start the container if needed and apply the role
+molecule verify                   # check the result
 podman exec -it km1-users bash    # look around
 molecule destroy                  # remove the container
 ```
 
 | Role | Covered today |
 |---|---|
-| [`users`](roles/users/README.md#testing) | converge and idempotence |
+| [`users`](roles/users/README.md#testing) | converge, idempotence, and the resulting accounts, groups, keys and sudo rules |
 
 CI runs the same command on every pull request, in the `molecule` job, separate from `ansible-lint`. The linter only
-checks how the code is written; Molecule also catches a role that fails or is not idempotent. To add a role with a
-scenario to CI, add its name to the `role` list of the job in [`ci.yml`](../.github/workflows/ci.yml). After the merge,
-also add the new check (`molecule (<role>)`) to the required status checks of `main`, because a new job does not block
-merging by itself.
+checks how the code is written; Molecule also catches a role that fails, is not idempotent or leaves a wrong result. To
+add a role with a scenario to CI, add its name to the `role` list of the job in [`ci.yml`](../.github/workflows/ci.yml).
+After the merge, also add the new check (`molecule (<role>)`) to the required status checks of `main`, because a new job
+does not block merging by itself.
 
 The job runs on `ubuntu-24.04`, not `ubuntu-latest`, so it uses the same Ubuntu release and Podman version as `ubuntu1`.
 Change it together with the release of the hosts.
