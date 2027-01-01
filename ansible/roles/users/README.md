@@ -127,11 +127,29 @@ cd ansible/roles/users
 molecule test
 ```
 
-The `default` scenario applies the role to an Ubuntu 24.04 container with one group, one account with an SSH key, and
-one sudo rule, and checks that a second run changes nothing. The accounts and the key exist only in the test
-(`molecule/default/converge.yml`). The container name must match the host name in `molecule/default/inventory/hosts.yml`,
-because Ansible finds the container by that name. Setup and daily use are described in
-[Testing the roles](../../README.md#testing-the-roles).
+The `default` scenario runs in an Ubuntu 24.04 container. `prepare.yml` first puts the container into a known bad state,
+`converge.yml` applies the role twice (the second run must change nothing), and `verify.yml` checks the result:
+
+| Test data | State before the role | Checked after the role |
+|---|---|---|
+| `jdoe` | does not exist | in the role group, one SSH key, shell `/bin/bash` |
+| `jsmith` | in an extra group, with a password and a foreign SSH key | in the role group only, password locked, only the listed key left |
+| `olduser`, `state: absent` | account with a home directory | account and home directory are gone |
+| `localadmin`, in `users_group_memberships` | in a group of its own | in the role group, and still in its own group |
+| sudo rule `test-operators` | file with mode `0644` | owner `root`, mode `0440`; `jdoe` can run the listed command as root, and another command is refused |
+| sudo rule `oldrule`, `state: absent` | file exists | file is gone |
+
+The bad state matters: a new account has no password to lock and no foreign key to remove, so those checks would pass
+even if the role did nothing. When you add a check, break the matching task in `tasks/main.yml` once and make sure the
+verify step fails.
+
+`prepare.yml` runs once per container. After changing it, run `molecule destroy` before `molecule converge`.
+
+Not covered: check mode, and the failure when an account in `users_group_memberships` does not exist.
+
+The accounts and keys exist only in the test. The container name must match the host name in
+`molecule/default/inventory/hosts.yml`, because Ansible finds the container by that name. Setup and daily use are
+described in [Testing the roles](../../README.md#testing-the-roles).
 
 ## Dependencies
 
