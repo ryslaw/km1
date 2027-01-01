@@ -1,0 +1,16 @@
+---
+- name: Prepare
+  hosts: molecule
+  gather_facts: false
+  tasks:
+    - name: Create account to be removed
+      ansible.builtin.user:
+        name: olduser
+
+    - name: Create sudo rule to be removed
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/oldrule
+        content: "olduser ALL=(root) /usr/bin/id\n"
+        owner: root
+        group: root
+        mode: "0440"

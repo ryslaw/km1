@@ -25,11 +25,32 @@
     - name: Get accounts
       ansible.builtin.getent:
         database: passwd
-        key: jdoe
 
-    - name: Verify shell
+    - name: Verify shell of jdoe account
       ansible.builtin.assert:
         that: "ansible_facts.getent_passwd.jdoe[5] == '/bin/bash'"
+
+    - name: Verify removed account
+      ansible.builtin.assert:
+        that: "'olduser' not in ansible_facts.getent_passwd"
+
+    - name: Get home directory of removed account
+      ansible.builtin.stat:
+        path: /home/olduser
+      register: users_removed_home
+
+    - name: Verify removed home directory
+      ansible.builtin.assert:
+        that: not users_removed_home.stat.exists
+
+    - name: Get removed sudo rule file
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/oldrule
+      register: users_removed_rule
+
+    - name: Verify removed sudo rule
+      ansible.builtin.assert:
+        that: not users_removed_rule.stat.exists
 
     - name: Get sudo rule file
       ansible.builtin.stat:
